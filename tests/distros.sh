@@ -1,5 +1,5 @@
 # Installs dist/ on old and new Linux releases. Run on Linux: cat tests/ui.sh tests/distros.sh | bash -e
-chmod 644 dist/* # Windows drops the executable bit
+ls -ld dist; chmod 755 dist; chmod 644 dist/* # Windows drops the executable bit
 for image in ubuntu:18.04 ubuntu:24.04 debian:10 debian:13; do
   echo "== $image"; S=${image//[:.]/-}; id=$(docker run -d --rm -v "$PWD/dist:/dist:ro" "$image" sleep 900)
   docker exec "$id" useradd -m u; in_it="docker exec -u u -w / -e HOME=/home/u -e LANG=C.UTF-8 -e TERM=xterm $id"

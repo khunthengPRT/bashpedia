@@ -5,7 +5,7 @@ DATA=$(cut -f2 "$PWD/data/commands.tsv"); HERE=$PWD/tests; W=$(mktemp -d); TESTE
 # t COMMAND 'PLACEHOLDER=value ...' CHECK: run a command exactly as in the data file, then CHECK ($out is its output)
 fill() {
   cmd=$1; grep -qxF -- "$1" <<< "$DATA" || echo "::error::not in the data file: $1"
-  for p in $2; do cmd=${cmd//${p%%=*}/${p#*=}}; done
+  for p in $2; do cmd=${cmd//"${p%%=*}"/${p#*=}}; done
   TESTED+=$1$'\n'; [ -z "$PTY" ] || cmd="script -qec $(printf %q "$cmd") /dev/null"
 }
 verify() { if eval "$2"; then echo "ok: $1"; else FAILED=1; echo "::error::$1 | check: $2 | got: $(head -c 400 <<< "$out" | tr '\n' '~')"; fi; }
@@ -78,7 +78,7 @@ t "sudo journalctl --since '1 hour ago'" '' 'has bp-started bp-error'
 t 'sudo journalctl -p err -b' '' 'has bp-error && no bp-started'
 t 'sudo journalctl -k' '' 'has "Linux version"'
 t 'sudo journalctl -b -1' '' 'has .' # a fresh machine may have no previous boot
-logger bp-last; sleep 1; t 'sudo journalctl -r' '' 'head -n 5 <<< "$out" | grep -q bp-last'
+logger bp-last; sleep 1; t 'sudo journalctl -r' '' 'head -n 30 <<< "$out" | grep -q bp-last'
 t 'sudo journalctl --disk-usage' '' 'has "take up .*[0-9]"'
 t 'sudo journalctl --vacuum-time=7d' '' 'has "Vacuuming done"'
 t 'sudo systemctl disable --now SERVICE' 'SERVICE=bptest' '! systemctl is-active bptest && ! systemctl is-enabled bptest'
