@@ -85,7 +85,7 @@ t 'sudo systemctl disable --now SERVICE' 'SERVICE=bptest' '! systemctl is-active
 
 dir ssh; sudo useradd -m bp; pw=$(openssl rand -hex 8); echo "bp:$pw" | sudo chpasswd; sudo chsh -s /bin/bash bp
 sudo systemctl stop ssh.socket ssh 2> /dev/null; sudo mkdir -p /run/sshd; sudo ssh-keygen -A > /dev/null
-sudo /usr/sbin/sshd -p 22 -p 2222 -o PasswordAuthentication=yes; mkdir -p ~/.ssh; sleep 1
+sudo /usr/sbin/sshd -p 22 -p 2222 -o PasswordAuthentication=yes -o PerSourcePenalties=no -o MaxStartups=100; mkdir -p ~/.ssh; sleep 1
 for h in localhost 127.0.0.1; do ssh-keyscan -p 22 $h; ssh-keyscan -p 2222 $h; done >> ~/.ssh/known_hosts 2> /dev/null
 IN='\n\n\n' t 'ssh-keygen -t ed25519' '' '[ -f ~/.ssh/id_ed25519 ] && [ -f ~/.ssh/id_ed25519.pub ]'
 RUN="sshpass -p $pw" t 'ssh-copy-id USER@HOST' 'USER=bp HOST=localhost' 'ssh -o BatchMode=yes bp@localhost true'
