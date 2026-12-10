@@ -27,6 +27,6 @@ check 'grep -q "echo xdg" /tmp/xdg/bashpedia/bookmarks.tsv'
 
 useradd -m u; cd /; export HOME=/home/u; G=$HOME/.local/share/bashpedia/bookmarks.tsv
 runuser -u u -- sh /opt/bashpedia/install.sh; runuser -u u -- sh -c "mkdir -p ${G%/*}; echo 'keep me' > $G; chmod 444 $G"
-S=ro; open 'runuser -u u -- bash'; keys 'echo denied' Enter; keys C-r; keys C-s; sees 'Cannot save: Permission denied'
+S=ro; open 'runuser -u u -- env HOME=/home/u bash'; keys 'echo denied' Enter; keys C-r; keys C-s; sees 'Cannot save: Permission denied'
 check '[ "$(cat $G)" = "keep me" ]'
 echo 'ALL OK: bookmarks'
