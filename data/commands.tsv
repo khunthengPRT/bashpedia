@@ -1,0 +1,264 @@
+grep	grep [OPTION]... PATTERN [FILE]...
+grep	grep -rn 'PATTERN' DIR	Search a directory recursively, with line numbers
+grep	grep -i 'PATTERN' FILE	Search ignoring upper/lower case
+grep	grep -v 'PATTERN' FILE	Show lines that do NOT match
+grep	grep -C 3 'PATTERN' FILE	Show 3 lines of context around each match
+grep	grep -c 'PATTERN' FILE	Count matching lines
+grep	grep -rl 'PATTERN' DIR	List only the names of files that match
+grep	grep -w 'WORD' FILE	Match whole words only
+grep	grep -E 'PATTERN1|PATTERN2' FILE	Match any of several patterns (extended regex)
+grep	grep -o 'PATTERN' FILE	Print only the matching text, not the whole line
+grep	grep -rn --include='*.EXT' 'PATTERN' DIR	Search only files with a given extension
+awk	awk [-F SEP] 'CONDITION { ACTION }' [FILE]...
+awk	awk '{print $1}' FILE	Print the first column
+awk	awk -F, '{print $1, $3}' FILE	Print columns 1 and 3 of a simple CSV file (no quoted commas)
+awk	awk '{print $NF}' FILE	Print the last column
+awk	awk '/PATTERN/ {print $2}' FILE	Print column 2 of lines that match
+awk	awk '{sum += $1} END {print sum}' FILE	Add up a column of numbers
+awk	awk '$3+0 > 100' FILE	Show lines where column 3 is greater than 100
+awk	awk '!seen[$0]++' FILE	Remove duplicate lines, keeping the order
+awk	awk 'NR>=10 && NR<=20' FILE	Print lines 10 to 20
+awk	awk '{count[$1]++} END {for (k in count) print count[k], k}' FILE	Count how often each value appears in column 1
+awk	awk 'END {print NR}' FILE	Count the lines in a file
+sed	sed [OPTION]... 'SCRIPT' [FILE]...
+sed	sed 's/OLD/NEW/g' FILE	Replace all text and print it (file unchanged)
+sed	sed -i 's/OLD/NEW/g' FILE	Replace all text inside the file
+sed	sed -i.bak 's/OLD/NEW/g' FILE	Replace inside the file, keeping a .bak backup
+sed	sed -n '10,20p' FILE	Print lines 10 to 20
+sed	sed '/PATTERN/d' FILE	Remove lines that match
+sed	sed '/^$/d' FILE	Remove empty lines
+sed	sed -E 's/^[[:space:]]+|[[:space:]]+$//g' FILE	Trim spaces at both ends of each line
+sed	sed 's|OLD_PATH|NEW_PATH|g' FILE	Replace text containing slashes, such as paths
+sed	sed -i '1i TEXT' FILE	Insert a line at the top of a file
+sed	sed -n '/START/,/END/p' FILE	Print the block between two patterns
+top	top [OPTION]...
+top	top	Watch live CPU and memory use (q quits)
+top	top -o %MEM	Sort by memory use
+top	top -o %CPU	Sort by CPU use
+top	top -u USER	Show one user's processes
+top	top -p PID	Watch a single process
+top	top -H -p PID	Show the threads of a process
+top	top -b -n 1 | head -n 20	Print one snapshot, for scripts and logs
+top	top -d 1	Refresh every second
+top	top -c	Show full command lines
+top	top -i	Hide idle processes
+htop	htop [OPTION]...
+htop	htop	Interactive process viewer (F9 kill, F10 quit)
+htop	htop -t	Show processes as a tree
+htop	htop -u USER	Show one user's processes
+htop	htop -p PID1,PID2	Watch only these processes
+htop	htop -s PERCENT_MEM	Sort by memory use
+htop	htop -s PERCENT_CPU	Sort by CPU use
+htop	htop -F NAME	Show only processes matching a name
+htop	htop -d 10	Refresh every second (unit: 0.1 s)
+htop	htop --readonly	View only, with killing and renicing disabled
+htop	htop --sort-key help	List the columns you can sort by
+pgrep	pgrep [OPTION]... PATTERN
+pgrep	pgrep -a NAME	Find processes by name, with PID and command line
+pgrep	pgrep -f 'PATTERN'	Find PIDs by searching the full command line
+pgrep	pgrep -x NAME	Find PIDs whose name matches exactly
+pgrep	pgrep -l NAME	Show PID and process name
+pgrep	pgrep -u USER -a	List all processes of a user
+pgrep	pgrep -n NAME	Find the newest matching process
+pgrep	pgrep -o NAME	Find the oldest matching process
+pgrep	pgrep -c NAME	Count matching processes
+pgrep	pgrep -P PID -a	List the children of a process
+pgrep	pgrep -d, NAME	Print PIDs separated by commas
+ps	ps [OPTION]...
+ps	ps aux	List every process with CPU and memory use
+ps	ps -ef	List every process with its parent PID
+ps	ps aux --sort=-%mem | head -n 11	Top 10 processes by memory
+ps	ps aux --sort=-%cpu | head -n 11	Top 10 processes by CPU
+ps	ps -ef --forest	Show processes as a tree
+ps	ps -fp PID	Show details of one process
+ps	ps -fu USER	List one user's processes
+ps	ps -C NAME -o pid,etime,args	Show how long a program has been running
+ps	ps -T -p PID	List the threads of a process
+ps	ps -eo pid,ppid,stat,comm | awk 'NR==1 || $3 ~ /^Z/'	Find zombie processes
+docker	docker [OPTIONS] COMMAND [ARG]...
+docker	docker ps -a	List all containers, including stopped ones
+docker	docker run --rm -it IMAGE sh	Start a temporary container with a shell
+docker	docker run -d --name NAME -p HOST_PORT:CONTAINER_PORT IMAGE	Run a container in the background with a port open
+docker	docker exec -it CONTAINER sh	Open a shell in a running container
+docker	docker logs -f --tail 100 CONTAINER	Follow a container's logs
+docker	docker build -t IMAGE .	Build an image from the Dockerfile here
+docker	docker stop CONTAINER	Stop a running container
+docker	docker images	List downloaded images
+docker	docker compose up -d	Start all services in compose.yaml
+docker	docker system prune	Delete stopped containers, unused networks, dangling images and build cache
+ufw	ufw [--dry-run] COMMAND
+ufw	sudo ufw status verbose	Show firewall state and rules
+ufw	sudo ufw allow 22/tcp	Open a port (22 = SSH)
+ufw	sudo ufw enable	Turn on the firewall (allow SSH first if remote!)
+ufw	sudo ufw disable	Turn off the firewall
+ufw	sudo ufw status numbered	List rules with their numbers
+ufw	sudo ufw delete NUMBER	Delete a rule by its number
+ufw	sudo ufw allow from IP to any port PORT proto tcp	Open a port to one address only
+ufw	sudo ufw prepend deny from IP	Block an address, ahead of any rule that allows it
+ufw	sudo ufw limit 22/tcp	Slow down SSH brute-force attacks
+ufw	sudo ufw default deny incoming	Block all incoming traffic by default
+ip	ip [OPTION]... OBJECT COMMAND
+ip	ip -br a	List interfaces and IP addresses, short form
+ip	ip a show dev IFACE	Show the addresses of one interface
+ip	ip route	Show the routing table and default gateway
+ip	ip route get IP	Show which route is used to reach an address
+ip	sudo ip link set IFACE up	Turn an interface on
+ip	sudo ip link set IFACE down	Turn an interface off
+ip	sudo ip addr add IP/24 dev IFACE	Add an IP address to an interface
+ip	sudo ip addr del IP/24 dev IFACE	Remove an IP address from an interface
+ip	sudo ip route replace default via GATEWAY	Set or change the default gateway
+ip	ip neigh	Show neighbours (the ARP table)
+ifconfig	ifconfig [-a] [IFACE] [OPTION]...
+ifconfig	/sbin/ifconfig	Show active interfaces and IP addresses
+ifconfig	/sbin/ifconfig -a	Show all interfaces, including those that are down
+ifconfig	/sbin/ifconfig IFACE	Show one interface
+ifconfig	/sbin/ifconfig -s	Show traffic counters as a short table
+ifconfig	sudo ifconfig IFACE up	Turn an interface on
+ifconfig	sudo ifconfig IFACE down	Turn an interface off
+ifconfig	sudo ifconfig IFACE IP netmask 255.255.255.0	Set an IP address
+ifconfig	sudo ifconfig IFACE:0 IP netmask 255.255.255.0	Add a second IP address
+ifconfig	sudo ifconfig IFACE mtu 1400	Set the maximum packet size (MTU)
+ifconfig	sudo ifconfig IFACE hw ether MAC	Change the MAC address
+ping	ping [OPTION]... HOST
+ping	ping -c 4 HOST	Send 4 pings, then stop
+ping	ping HOST	Ping until you press Ctrl+C
+ping	ping -c 1 -W 1 HOST	Quick check if a host is up, waiting at most 1 second
+ping	ping -D HOST	Show a timestamp on every line
+ping	ping -i 0.2 HOST	Ping five times a second
+ping	ping -q -c 20 HOST	Show only the summary: packet loss and latency
+ping	ping -4 -M do -s 1472 -c 4 HOST	Test whether 1500-byte packets pass unfragmented (MTU)
+ping	ping -I IFACE HOST	Ping through a specific interface
+ping	ping -4 HOST	Force IPv4
+ping	ping -6 HOST	Force IPv6
+iperf3	iperf3 -s | -c HOST [OPTION]...
+iperf3	iperf3 -s	Start a speed-test server
+iperf3	iperf3 -c HOST	Test upload speed to a server
+iperf3	iperf3 -c HOST -R	Test download speed from a server
+iperf3	iperf3 -c HOST --bidir	Test both directions at once
+iperf3	iperf3 -c HOST -P 4	Test with 4 parallel streams
+iperf3	iperf3 -c HOST -t 30	Run the test for 30 seconds
+iperf3	iperf3 -c HOST -u -b 100M	UDP test at 100 Mbit/s: shows jitter and packet loss
+iperf3	iperf3 -c HOST -p 5202	Connect to a different port
+iperf3	iperf3 -s -D	Run the server in the background
+iperf3	iperf3 -c HOST -J > result.json	Save the results as JSON
+find	find [DIR]... [TEST]... [ACTION]
+find	find DIR -name '*.EXT'	Find files by extension
+find	find DIR -iname '*NAME*'	Find files by part of the name, ignoring upper/lower case
+find	find DIR -type d -name 'NAME'	Find directories by name
+find	find DIR -type f -size +100M	Find files larger than 100 MiB
+find	find DIR -type f -printf '%s %p\n' | sort -rn | head	Show the 10 largest files, with sizes in bytes
+find	find DIR -type f -mtime -1	Find files changed in the last 24 hours
+find	find DIR -type f -name '*.EXT' -exec grep -l 'PATTERN' {} +	Find files of one type that contain some text
+find	find DIR -maxdepth 1 -type f	List files in a directory without going into subdirectories
+find	find DIR -type f -empty	Find empty files
+find	find DIR -type f -mtime +30 -delete	Delete files older than 30 days (run without -delete first to check!)
+ss	ss [OPTION]... [FILTER]
+ss	sudo ss -tulpn	List listening ports and the programs using them
+ss	sudo ss -tlnp 'sport = :PORT'	Find which program is listening on a TCP port
+ss	ss -tn	List established TCP connections
+ss	sudo ss -tnp	List established TCP connections with their programs
+ss	ss -tn dst IP	List TCP connections to one address
+ss	ss -tan	List TCP sockets in every state
+ss	ss -uln	List listening UDP ports
+ss	ss -s	Show a summary of socket counts
+ss	ss -tin	Show round-trip time and other details of each TCP connection
+ss	ss -xl	List listening Unix sockets
+systemctl	systemctl [OPTION]... COMMAND [UNIT]...
+systemctl	systemctl status SERVICE	Show whether a service is running, with its latest logs
+systemctl	sudo systemctl restart SERVICE	Restart a service
+systemctl	sudo systemctl start SERVICE	Start a service now
+systemctl	sudo systemctl stop SERVICE	Stop a service now
+systemctl	sudo systemctl enable --now SERVICE	Start a service now and at every boot
+systemctl	sudo systemctl disable --now SERVICE	Stop a service now and at every boot
+systemctl	sudo systemctl reload SERVICE	Reload a service's configuration without restarting it
+systemctl	systemctl --failed	List services that failed
+systemctl	systemctl list-units --type=service --state=running	List running services
+systemctl	sudo systemctl daemon-reload	Reload unit files after editing them
+journalctl	journalctl [OPTION]...
+journalctl	sudo journalctl -u SERVICE -f	Follow a service's logs live
+journalctl	sudo journalctl -u SERVICE -n 100	Show the last 100 log lines of a service
+journalctl	sudo journalctl -u SERVICE --since today	Show today's logs of a service
+journalctl	sudo journalctl --since '1 hour ago'	Show all logs of the last hour
+journalctl	sudo journalctl -p err -b	Show errors since the last boot
+journalctl	sudo journalctl -k	Show kernel messages since the last boot
+journalctl	sudo journalctl -b -1	Show logs of the previous boot
+journalctl	sudo journalctl -r	Show all logs, newest first
+journalctl	sudo journalctl --disk-usage	Show how much disk space logs use
+journalctl	sudo journalctl --vacuum-time=7d	Delete archived logs older than 7 days
+tar	tar [OPTION]... [FILE]...
+tar	tar -xf ARCHIVE	Extract an archive here (any compression)
+tar	tar -xf ARCHIVE -C DIR	Extract an archive into an existing directory
+tar	tar -czf ARCHIVE.tar.gz DIR	Pack a directory into a .tar.gz
+tar	tar -tf ARCHIVE	List what is inside an archive
+tar	tar -xf ARCHIVE FILE	Extract one file, using its path as listed by tar -tf
+tar	tar -cJf ARCHIVE.tar.xz DIR	Pack a directory into a smaller but slower .tar.xz
+tar	tar --exclude='PATTERN' -czf ARCHIVE.tar.gz DIR	Pack a directory, leaving some files out
+tar	tar -xf ARCHIVE --strip-components=1	Extract without the top-level directory
+tar	tar -rf ARCHIVE.tar FILE	Add a file to an uncompressed .tar
+tar	tar -czf - DIR | ssh USER@HOST 'cat > ARCHIVE.tar.gz'	Pack a directory straight onto another machine
+ssh	ssh [OPTION]... [USER@]HOST [COMMAND]
+ssh	ssh USER@HOST	Log in to a remote machine
+ssh	ssh -p PORT USER@HOST	Log in on a different port
+ssh	ssh -i KEY_FILE USER@HOST	Log in with a specific private key
+ssh	ssh-keygen -t ed25519	Create a new SSH key pair
+ssh	ssh-copy-id USER@HOST	Copy your public key to a server, to log in without a password
+ssh	ssh USER@HOST 'COMMAND'	Run one command on a remote machine
+ssh	ssh -J USER@JUMP_HOST USER@HOST	Log in through a jump host (bastion)
+ssh	ssh -N -L LOCAL_PORT:localhost:REMOTE_PORT USER@HOST	Reach a port on the server through a local port (tunnel)
+ssh	ssh -N -R REMOTE_PORT:localhost:LOCAL_PORT USER@HOST	Make a local port reachable from the server (reverse tunnel)
+ssh	ssh -N -D 1080 USER@HOST	Start a SOCKS proxy through the server on port 1080
+curl	curl [OPTION]... URL...
+curl	curl URL	Fetch a page and print it
+curl	curl -LO URL	Download a file, keeping its name
+curl	curl -L -o FILE URL	Download to a file name you choose
+curl	curl -I URL	Show only the response headers
+curl	curl -H 'Content-Type: application/json' -d '{"KEY": "VALUE"}' URL	Send JSON in a POST request
+curl	curl -H 'Authorization: Bearer TOKEN' URL	Call an API with a token
+curl	curl -F 'file=@FILE' URL	Upload a file as a form
+curl	curl -v URL	Show the whole exchange, for debugging
+curl	curl -s -o /dev/null -w '%{http_code}\n' URL	Print only the HTTP status code
+curl	curl -C - -LO URL	Resume an interrupted download
+df	df [OPTION]... [FILE]...
+df	df -h	Show free disk space in readable units
+df	df -h .	Show free space on the disk holding this directory
+df	df -hT	Show free space with filesystem types
+df	df -i	Show free inodes ("disk full" while space is left)
+df	df -h --total	Add a grand total line
+df	df -h -x tmpfs -x devtmpfs	Hide in-memory filesystems
+df	df -h -t TYPE	Show only one filesystem type, such as ext4
+df	df -hl	Show local disks only, without network mounts
+df	df -h --output=target,size,used,avail,pcent	Choose which columns to show
+df	df -P | awk 'NR > 1 && $5+0 > 80'	List disks that are more than 80% full
+du	du [OPTION]... [FILE]...
+du	du -sh DIR	Show the total size of a directory
+du	du -sh * | sort -rh	Show the size of everything here, largest first
+du	du -h --max-depth=1 DIR | sort -rh	Show the size of each subdirectory, largest first
+du	du -ah DIR | sort -rh | head -n 20	Show the 20 largest files and directories
+du	du -ch *.EXT	Show the size of each matching file plus a total
+du	du -h -t 100M DIR	Show only directories larger than 100 MiB
+du	du -sh --exclude='PATTERN' DIR	Show the total size, leaving some files out
+du	sudo du -xh --max-depth=1 / | sort -rh	Find what fills the main disk, skipping other mounts
+du	du -sh --apparent-size DIR	Show the size of the contents rather than the disk space used
+du	du -h --time --max-depth=1 DIR	Show sizes with the last change time
+chmod	chmod [OPTION]... MODE FILE...
+chmod	chmod +x FILE	Make a file executable
+chmod	chmod 644 FILE	Owner can edit, everyone can read (normal files)
+chmod	chmod 755 FILE	Owner can edit, everyone can read and run (programs, directories)
+chmod	chmod 600 FILE	Only the owner can read and edit (secrets, SSH keys)
+chmod	chmod 700 DIR	Only the owner can open a directory
+chmod	chmod -R u=rwX,go=rX DIR	Set safe permissions on a whole directory
+chmod	chmod g+w FILE	Let the group edit a file
+chmod	chmod a-w FILE	Make a file read-only for everyone
+chmod	chmod o-rwx FILE	Remove all access for other users
+chmod	chmod --reference=FILE1 FILE2	Copy permissions from FILE1 to FILE2
+git	git [OPTION]... COMMAND [ARG]...
+git	git status	Show changed files
+git	git diff	Show changes not yet staged
+git	git add -A	Stage all changes
+git	git commit -m 'MESSAGE'	Commit the staged changes
+git	git push	Upload commits
+git	git pull --rebase	Download commits and put yours on top
+git	git switch -c BRANCH	Create a branch and switch to it
+git	git log --oneline --graph --all	Show history as a graph
+git	git stash	Set aside changes to tracked files (git stash pop brings them back)
+git	git reset --soft HEAD~1	Undo the last commit, keeping its changes staged
