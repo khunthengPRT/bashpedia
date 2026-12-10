@@ -8,6 +8,7 @@ No Rust on the host; everything runs in Docker.
 
 - Build and test: `docker build -t bashpedia .`
 - Try it: `docker run --rm -it bashpedia`, then press `Ctrl+R`
+- Test on GitHub: every push runs `tests/` (see `.github/workflows/build.yml`)
 - Package for Linux: `docker build --target dist --output dist .`, copy `dist/` over, run `sh install.sh`
 
 ## Rules
@@ -15,7 +16,7 @@ No Rust on the host; everything runs in Docker.
 - Keep code minimal: prefer deleting lines to adding them, and justify every new crate.
 - Commands are data, not code: they live in `data/commands.tsv`, 10 per tool.
 - Selecting a command only inserts it on the prompt. Never execute it.
-- Run commands from the data file only inside a throwaway container, never on the host.
+- Run commands from the data file only inside a throwaway container or a GitHub runner, never on the host.
 
 ## Multi-agent workflow
 

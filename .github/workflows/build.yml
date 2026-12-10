@@ -6,11 +6,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker build -t bashpedia . # runs the unit tests and the installer
-      - run: docker run --rm -i bashpedia bash -e < tests/smoke.sh
+      - run: cat tests/ui.sh tests/smoke.sh | docker run --rm -i bashpedia bash -e
       - run: docker build --target dist --output dist .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: bashpedia-linux
           path: dist
+      - run: cat tests/ui.sh tests/bookmarks.sh | docker run --rm -i bashpedia bash -e
+      - run: sudo apt-get install -qy tmux && cat tests/ui.sh tests/distros.sh | bash -e
+        if: ${{ !cancelled() }}
+  commands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -qy openssh-server sshpass
+      - run: bash tests/commands.sh
