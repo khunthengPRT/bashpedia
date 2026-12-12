@@ -7,7 +7,7 @@ for image in ubuntu:18.04 ubuntu:24.04 debian:10 debian:13; do
   $in_it sh -c 'printf "alias x=y" > ~/.bashrc; sh /dist/install.sh; sh /dist/install.sh' < /dev/null # no final newline, twice
   check "[ \"\$($in_it grep -c . /home/u/.bashrc)\" = 2 ]"; check "[ -z \"\$($in_it bash -c '. ~/.bashrc' 2>&1)\" ]"
   open "${in_it/exec/exec -it} bash"
-  keys C-r; keys 'grep'; sees '* grep -rn'; sees 'Syntax: grep'; keys Enter; sees "$ grep -rn 'PATTERN' DIR"; keys C-u
+  keys C-r; keys 'grep'; sees '* grep -rn'; sees 'Syntax: grep'; keys Enter; sees 'Fill PATTERN (1/2)'; keys Enter; keys Enter; sees "$ grep -rn 'PATTERN' DIR"; keys C-u
   keys 'echo keep' Enter; keys C-r; keys C-s; sees 'Saved'; keys Escape; keys 'set -o vi' Enter; keys C-r; sees '+ echo keep'
   docker rm -f "$id" > /dev/null
 done

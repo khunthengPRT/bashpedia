@@ -4,31 +4,48 @@ use crossterm::style::{Attribute, Color, Print, ResetColor, SetAttribute, SetFor
 use crossterm::{cursor::MoveTo, execute, queue, terminal::*};
 use std::io::{self, ErrorKind, IsTerminal, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::{cell::Cell, cmp::Reverse, collections::HashSet, env, fs, path::{Path, PathBuf}, process::ExitCode};
+use std::{cell::Cell, cmp::Reverse, collections::{HashMap, HashSet}, env, fs, path::{Path, PathBuf}, process::ExitCode};
 
 const DATA: &str = include_str!("../data/commands.tsv");
+/// Uppercase words in commands that are real text, not placeholders.
+const LITERALS: [&str; 8] = ["NR", "NF", "END", "HEAD", "MEM", "CPU", "PERCENT_MEM", "PERCENT_CPU"];
 
 /// `tool` is empty for history and saved commands; `desc` is empty for syntax rows.
-struct Entry { tool: String, cmd: String, desc: String, low_cmd: String, low_desc: String, saved: Cell<bool> }
+struct Entry { tool: String, cmd: String, desc: String, low_cmd: String, low_desc: String, saved: Cell<bool>, uses: u32 }
+
+/// Lowercase with the same number of chars, so match positions stay valid.
+fn lower(s: &str) -> String { s.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect() }
 
 impl Entry {
     fn new(tool: &str, cmd: &str, desc: &str) -> Self {
-        Self { tool: tool.into(), cmd: cmd.into(), desc: desc.into(), low_cmd: cmd.to_lowercase(), low_desc: desc.to_lowercase(), saved: Cell::new(false) }
+        Self { tool: tool.into(), cmd: cmd.into(), desc: desc.into(), low_cmd: lower(cmd), low_desc: lower(desc), saved: Cell::new(false), uses: 0 }
     }
 
-    /// Higher is better; `None` means no match.
-    fn score(&self, term: &str) -> Option<u32> {
-        let at_word = |(i, _)| !self.low_cmd[..i].ends_with(char::is_alphanumeric);
-        // "dkr" finds "docker": same first letter, the rest in order
-        let fuzzy = |word: &str| {
-            let mut chars = word.chars();
-            word.chars().next() == term.chars().next() && term.chars().all(|t| chars.any(|c| c == t))
-        };
-        if self.tool == term || self.saved.get() && self.low_cmd.split_whitespace().any(|w| w == term) { Some(4) }
-        else if self.low_cmd.match_indices(term).any(at_word) { Some(3) }
-        else if self.low_cmd.contains(term) { Some(2) }
-        else if self.low_desc.contains(term) { Some(1) }
-        else { self.low_cmd.split_whitespace().any(fuzzy).then_some(0) }
+    /// Higher is better, with the char positions that matched (description positions follow the command's); `None` means no match.
+    fn score(&self, term: &str) -> Option<(u32, Vec<usize>)> {
+        let (cmd, n) = (&self.low_cmd, term.chars().count());
+        let span = |s: &str, i: usize, offset: usize| { let start = s[..i].chars().count() + offset; (start..start + n).collect::<Vec<_>>() };
+        let at_word = cmd.match_indices(term).map(|m| m.0).find(|&i| !cmd[..i].ends_with(char::is_alphanumeric));
+        let found = at_word.or(cmd.find(term)).map(|i| span(cmd, i, 0));
+        if self.tool == term || self.saved.get() && cmd.split_whitespace().any(|w| w == term) { return Some((4, found.unwrap_or_default())); }
+        if let Some(marks) = found { return Some((if at_word.is_some() { 3 } else { 2 }, marks)); }
+        if let Some(i) = self.low_desc.find(term) { return Some((1, span(&self.low_desc, i, cmd.chars().count()))); }
+        // "dkr" finds "docker": a word with the same first letter and the rest in order
+        let chars: Vec<char> = cmd.chars().collect();
+        let mut start = 0;
+        while start < chars.len() {
+            let end = (start..chars.len()).find(|&j| chars[j].is_whitespace()).unwrap_or(chars.len());
+            let (mut marks, mut j) = (vec![], start);
+            for t in term.chars() {
+                while j < end && chars[j] != t { j += 1; }
+                if j == end { break; }
+                marks.push(j);
+                j += 1;
+            }
+            if marks.len() == n && marks[0] == start { return Some((0, marks)); }
+            start = end + 1;
+        }
+        None
     }
 }
 
@@ -41,7 +58,7 @@ fn bookmarks() -> (Vec<Entry>, Vec<Entry>) {
     }).partition(|e| e.desc.is_empty())
 }
 
-/// Parses `history` output: newest first, without duplicates.
+/// Parses `history` output: newest first, without duplicates, counting how often each was run.
 fn history(text: &str) -> Vec<Entry> {
     let (mut cmds, mut n): (Vec<String>, u64) = (vec![], 0);
     for line in text.lines() {
@@ -54,8 +71,37 @@ fn history(text: &str) -> Vec<Entry> {
             _ => {}
         }
     }
+    let mut uses: HashMap<&String, u32> = HashMap::new();
+    for c in &cmds { *uses.entry(c).or_default() += 1; }
     let mut seen = HashSet::new();
-    cmds.iter().rev().filter(|c| seen.insert(*c)).map(|c| Entry::new("", c, "")).collect()
+    cmds.iter().rev().filter(|c| seen.insert(*c)).map(|c| Entry { uses: uses[c], ..Entry::new("", c, "") }).collect()
+}
+
+/// Byte ranges of the placeholder words in a built-in command, such as `FILE` or `USER@HOST`.
+fn placeholders(cmd: &str) -> Vec<(usize, usize)> {
+    let (b, mut out, mut i) = (cmd.as_bytes(), vec![], 0);
+    while i < b.len() {
+        let j = i + b[i..].iter().take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || **c == b'_').count();
+        let option = i > 0 && b[i - 1] == b'-'; // curl -LO
+        if j > i + 1 && b[i].is_ascii_uppercase() && !option && !LITERALS.contains(&&cmd[i..j]) { out.push((i, j)); }
+        i = j.max(i + 1);
+    }
+    out
+}
+
+/// Puts each typed value in place of its placeholder (empty keeps the name), and returns the char positions of `current`.
+fn fill(cmd: &str, values: &[(String, String)], current: &str) -> (String, Vec<usize>) {
+    let (mut out, mut marks, mut last) = (String::new(), vec![], 0);
+    for (i, j) in placeholders(cmd) {
+        let name = &cmd[i..j];
+        out += &cmd[last..i];
+        last = j;
+        let value = values.iter().find(|v| v.0 == name).map(|v| v.1.as_str()).filter(|v| !v.is_empty()).unwrap_or(name);
+        let start = out.chars().count();
+        if name == current { marks.extend(start..start + value.chars().count()); }
+        out += value;
+    }
+    (out + &cmd[last..], marks)
 }
 
 /// The user's own bookmarks file; each line is `command[TAB description]`.
@@ -64,14 +110,14 @@ fn saved_path() -> PathBuf {
     data.unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share")).join("bashpedia/bookmarks.tsv")
 }
 
-/// Adds saved commands, replacing the same command in history.
+/// Adds saved commands, replacing the same command in history but keeping its use count.
 fn add_saved(entries: &mut Vec<Entry>, text: &str) {
     for line in text.lines() {
         let (cmd, desc) = line.split_once('\t').unwrap_or((line, ""));
         if cmd.trim().is_empty() { continue; }
-        let new = Entry::new("", cmd, desc);
+        let mut new = Entry::new("", cmd, desc);
         new.saved.set(true);
-        match entries.iter_mut().find(|e| e.cmd == cmd) { Some(e) => *e = new, None => entries.push(new) }
+        match entries.iter_mut().find(|e| e.cmd == cmd) { Some(e) => { new.uses = e.uses; *e = new } None => entries.push(new) }
     }
 }
 
@@ -90,13 +136,19 @@ fn toggle(path: &Path, e: &Entry) -> io::Result<()> {
     Ok(())
 }
 
-/// Entries matching every word of the query, best first.
-fn rank<'a>(entries: &'a [Entry], query: &str) -> Vec<&'a Entry> {
-    let query = query.to_lowercase();
-    let score = |e: &Entry| query.split_whitespace().map(|t| e.score(t)).sum::<Option<u32>>();
-    let mut hits: Vec<_> = entries.iter().filter_map(|e| Some((score(e)?, e))).collect();
-    hits.sort_by_key(|h| Reverse(h.0));
-    hits.into_iter().map(|h| h.1).collect()
+/// Entries matching every word of the query with their matched chars: best score first, then most used.
+fn rank<'a>(entries: &'a [Entry], query: &str) -> Vec<(&'a Entry, Vec<usize>)> {
+    let query = lower(query);
+    let terms: Vec<_> = query.split_whitespace().collect();
+    let mut hits: Vec<_> = entries.iter().filter_map(|e| {
+        let (mut total, mut marks) = (0, vec![]);
+        for t in &terms { let (score, m) = e.score(t)?; total += score; marks.extend(m); }
+        Some((total, e, marks))
+    }).collect();
+    // Use counts only break ties, in buckets (never, 1-2, 3-6, 7-14 runs...), so a recent command still beats an old habit
+    let uses = |e: &Entry| if terms.is_empty() { 0 } else { (e.uses + 1).ilog2() };
+    hits.sort_by_key(|h| Reverse((h.0, uses(h.1))));
+    hits.into_iter().map(|h| (h.1, h.2)).collect()
 }
 
 /// Restores the terminal when dropped, even on panic.
@@ -109,31 +161,83 @@ impl Drop for Screen {
     }
 }
 
-fn draw(query: &str, hits: &[&Entry], sel: usize, syntax: &[Entry], msg: &str) -> io::Result<()> {
+fn draw(prompt: &str, hits: &[(&Entry, Vec<usize>)], sel: usize, syntax: &[Entry], msg: &str) -> io::Result<()> {
     let (w, h) = size()?;
     let clip = |s: &str, n: usize| -> String { s.chars().take(n).map(|c| if c.is_control() { ' ' } else { c }).collect() };
     let (w, rows) = (w as usize, h.saturating_sub(2).max(1) as usize);
     let mut out = vec![];
     queue!(out, Clear(ClearType::All))?;
     let top = sel.saturating_sub(rows - 1);
-    for (i, e) in hits.iter().enumerate().skip(top).take(rows) {
+    for (i, (e, marks)) in hits.iter().enumerate().skip(top).take(rows) {
+        // Each cell: char, matched, part of the description
+        let n = e.cmd.chars().count();
         let mark = if !e.tool.is_empty() { "* " } else if e.saved.get() { "+ " } else { "  " };
-        let cmd = clip(&format!("{mark}{:<46} ", e.cmd), w);
-        let desc = if e.desc.is_empty() { String::new() } else { clip(&format!("# {}", e.desc), w - cmd.chars().count()) };
+        let mut cells: Vec<_> = mark.chars().map(|c| (c, false, false)).collect();
+        cells.extend(e.cmd.chars().enumerate().map(|(k, c)| (c, marks.contains(&k), false)));
+        cells.extend(std::iter::repeat_n((' ', false, false), 46usize.saturating_sub(n) + 1));
+        if !e.desc.is_empty() {
+            cells.extend("# ".chars().map(|c| (c, false, true)));
+            cells.extend(e.desc.chars().enumerate().map(|(k, c)| (c, marks.contains(&(n + k)), true)));
+        }
         queue!(out, MoveTo(0, (i - top + 1) as u16))?;
         if i == sel { queue!(out, SetAttribute(Attribute::Reverse))?; }
-        queue!(out, Print(cmd), SetForegroundColor(Color::DarkCyan), Print(desc), ResetColor, SetAttribute(Attribute::Reset))?;
+        for (c, matched, desc) in cells.into_iter().take(w) {
+            let underline = if matched { Attribute::Underlined } else { Attribute::NoUnderline };
+            let color = if desc { Color::DarkCyan } else { Color::Reset };
+            queue!(out, SetForegroundColor(color), SetAttribute(underline), Print(if c.is_control() { ' ' } else { c }))?;
+        }
+        queue!(out, ResetColor, SetAttribute(Attribute::Reset))?;
     }
     let word = |t: &str| syntax.iter().find(|s| s.tool == t);
-    let help = hits.get(sel).and_then(|e| word(&e.tool).or_else(|| e.cmd.split_whitespace().find_map(word)));
+    let help = hits.get(sel).and_then(|(e, _)| word(&e.tool).or_else(|| e.cmd.split_whitespace().find_map(word)));
     let hint = help.map_or("Enter insert, Ctrl+S save/remove, Esc cancel".into(), |s| format!("Syntax: {}", s.cmd));
     if h > 2 {
         let note = clip(if msg.is_empty() { &hint } else { msg }, w);
         queue!(out, MoveTo(0, h - 1), SetForegroundColor(Color::Yellow), Print(note), ResetColor)?;
     }
-    let prompt = clip(&format!("> {query}"), w);
-    queue!(out, MoveTo(0, 0), Print(&prompt))?;
+    queue!(out, MoveTo(0, 0), Print(clip(prompt, w)))?;
     io::stderr().write_all(&out)
+}
+
+/// Applies a text-editing key or paste; false if the event was something else.
+fn edit(text: &mut String, event: &Event) -> bool {
+    match event {
+        Event::Paste(s) => *text += s,
+        Event::Key(k) => match (k.code, k.modifiers - KeyModifiers::SHIFT) {
+            (Char('u'), KeyModifiers::CONTROL) => text.clear(),
+            (Backspace, _) => { text.pop(); }
+            (Char(c), KeyModifiers::NONE) => text.push(c),
+            _ => return false,
+        },
+        _ => return false,
+    }
+    true
+}
+
+/// Asks for each placeholder of a built-in in turn. `None`: back to the list; `Some(None)`: cancel.
+fn ask(e: &Entry, syntax: &[Entry]) -> io::Result<Option<Option<String>>> {
+    let mut values: Vec<(String, String)> = vec![];
+    for (i, j) in placeholders(&e.cmd) {
+        if !values.iter().any(|v| v.0 == e.cmd[i..j]) { values.push((e.cmd[i..j].into(), String::new())); }
+    }
+    let mut k = 0;
+    while k < values.len() {
+        let (text, marks) = fill(&e.cmd, &values, &values[k].0);
+        let note = format!("Fill {} ({}/{}): Enter next, empty keeps it, Esc back", values[k].0, k + 1, values.len());
+        draw(&format!("{}> {}", values[k].0, values[k].1), &[(&Entry::new(&e.tool, &text, ""), marks)], 0, syntax, &note)?;
+        let event = event::read()?;
+        if edit(&mut values[k].1, &event) { continue; }
+        if let Event::Key(key) = event {
+            match (key.code, key.modifiers - KeyModifiers::SHIFT) {
+                (Esc, _) if k == 0 => return Ok(None),
+                (Esc, _) => k -= 1,
+                (Char('c' | 'g'), KeyModifiers::CONTROL) => return Ok(Some(None)),
+                (Enter | Tab, _) => k += 1,
+                _ => {}
+            }
+        }
+    }
+    Ok(Some(Some(fill(&e.cmd, &values, "").0)))
 }
 
 fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, mut query: String) -> io::Result<Option<String>> {
@@ -144,28 +248,26 @@ fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, mut query: String) -> 
     if io::stdin().is_terminal() { execute!(io::stderr(), EnableBracketedPaste)?; }
     let (mut hits, mut sel, mut msg) = (rank(entries, &query), 0, String::new());
     loop {
-        draw(&query, &hits, sel, syntax, &msg)?;
+        draw(&format!("> {query}"), &hits, sel, syntax, &msg)?;
         let (old, event) = (query.clone(), event::read()?);
         msg.clear();
-        match event {
-            Event::Paste(s) => query += &s,
-            Event::Key(k) => match (k.code, k.modifiers - KeyModifiers::SHIFT) {
+        if !edit(&mut query, &event) && let Event::Key(k) = event {
+            match (k.code, k.modifiers - KeyModifiers::SHIFT) {
                 (Esc, _) | (Char('c' | 'g'), KeyModifiers::CONTROL) => return Ok(None),
-                (Enter | Tab, _) => if let Some(e) = hits.get(sel) { return Ok(Some(e.cmd.clone())) },
+                (Enter | Tab, _) => if let Some((e, _)) = hits.get(sel) {
+                    if e.tool.is_empty() || placeholders(&e.cmd).is_empty() { return Ok(Some(e.cmd.clone())); }
+                    if let Some(done) = ask(e, syntax)? { return Ok(done); }
+                },
                 (Up, _) | (Char('p'), KeyModifiers::CONTROL) => sel = sel.saturating_sub(1),
                 (Down, _) | (Char('n' | 'r'), KeyModifiers::CONTROL) => sel = (sel + 1).min(hits.len().saturating_sub(1)),
-                (Char('s'), KeyModifiers::CONTROL) => if let Some(e) = hits.get(sel) {
+                (Char('s'), KeyModifiers::CONTROL) => if let Some((e, _)) = hits.get(sel) {
                     msg = match toggle(saved, e) {
                         Ok(()) => if e.saved.get() { "Saved" } else { "Removed" }.into(),
                         Err(err) => format!("Cannot save: {err}"),
                     }
                 },
-                (Char('u'), KeyModifiers::CONTROL) => query.clear(),
-                (Backspace, _) => { query.pop(); }
-                (Char(c), KeyModifiers::NONE) => query.push(c),
                 _ => {}
-            },
-            _ => {}
+            }
         }
         if query != old { hits = rank(entries, &query); sel = 0; }
     }
@@ -174,10 +276,11 @@ fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, mut query: String) -> 
 fn main() -> ExitCode {
     let mut input = vec![];
     if !io::stdin().is_terminal() { let _ = io::stdin().read_to_end(&mut input); }
-    let (syntax, commands) = bookmarks();
+    let (syntax, mut commands) = bookmarks();
     let mut entries = history(&String::from_utf8_lossy(&input));
     let path = saved_path();
     add_saved(&mut entries, &String::from_utf8_lossy(&fs::read(&path).unwrap_or_default()));
+    for c in &mut commands { c.uses = entries.iter().find(|e| e.cmd == c.cmd).map_or(0, |e| e.uses); }
     entries.extend(commands);
     let query = env::args_os().nth(1).unwrap_or_default().to_string_lossy().into_owned();
     match run(&entries, &syntax, &path, query) {
@@ -190,6 +293,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn cmds(hits: Vec<(&Entry, Vec<usize>)>) -> Vec<&str> { hits.into_iter().map(|h| h.0.cmd.as_str()).collect() }
 
     #[test]
     fn every_tool_has_one_syntax_row_and_ten_commands() {
@@ -202,11 +306,47 @@ mod tests {
     #[test]
     fn ranking() {
         let (_, cmds) = bookmarks();
-        assert!(rank(&cmds, "GREP")[..10].iter().all(|e| e.tool == "grep"));
-        assert_eq!(rank(&cmds, "docker ps")[0].cmd, "docker ps -a");
-        assert_eq!(rank(&cmds, "dkr")[0].tool, "docker");
-        assert_eq!(rank(&cmds, "zombie")[0].tool, "ps");
+        assert!(rank(&cmds, "GREP")[..10].iter().all(|e| e.0.tool == "grep"));
+        assert_eq!(rank(&cmds, "docker ps")[0].0.cmd, "docker ps -a");
+        assert_eq!(rank(&cmds, "dkr")[0].0.tool, "docker");
+        assert_eq!(rank(&cmds, "zombie")[0].0.tool, "ps");
         assert!(rank(&cmds, "qqqq").is_empty());
+    }
+
+    #[test]
+    fn highlights_matched_chars() {
+        assert_eq!(Entry::new("docker", "docker ps -a", "").score("dkr"), Some((0, vec![0, 3, 5])));
+        let (_, cmds) = bookmarks();
+        let (e, marks) = &rank(&cmds, "zombie")[0];
+        assert!(!marks.is_empty() && marks.iter().all(|&m| m >= e.cmd.chars().count()));
+        assert_eq!(rank(&history("    1  echo Ärger\n"), "ä")[0].1, [5]);
+    }
+
+    #[test]
+    fn use_counts_break_ties_only() {
+        let h = history("    1  a x\n    2  a x\n    3  a x\n    4  a y\n");
+        assert_eq!(h.iter().map(|e| (e.cmd.as_str(), e.uses)).collect::<Vec<_>>(), [("a y", 1), ("a x", 3)]);
+        assert_eq!(cmds(rank(&h, "a")), ["a x", "a y"]);
+        assert_eq!(cmds(rank(&h, "")), ["a y", "a x"]);
+        let text: String = (1..=6).map(|i| format!("{i:>5}  echo {}\n", if i < 6 { "xbeta" } else { "beta" })).collect();
+        assert_eq!(cmds(rank(&history(&text), "beta"))[0], "echo beta");
+    }
+
+    #[test]
+    fn placeholders_are_found_and_filled() {
+        let (_, cmds) = bookmarks();
+        let mut names: Vec<_> = cmds.iter().flat_map(|e| placeholders(&e.cmd).into_iter().map(|(i, j)| e.cmd[i..j].to_string())).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "CONTAINER", "CONTAINER_PORT", "DIR", "END_PATTERN", "EXT", "FILE", "FILE1",
+            "FILE2", "GATEWAY", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEY_FILE", "LOCAL_PORT", "MAC", "MESSAGE",
+            "NAME", "NEW", "NEW_PATH", "NUMBER", "OLD", "OLD_PATH", "PATTERN", "PATTERN1", "PATTERN2", "PID", "PID1", "PID2", "PORT",
+            "REMOTE_PORT", "SERVICE", "START_PATTERN", "TEXT", "TOKEN", "TYPE", "URL", "USER", "VALUE", "WORD"]);
+        let names = |cmd: &str| placeholders(cmd).into_iter().map(|(i, j)| cmd[i..j].to_string()).collect::<Vec<_>>();
+        assert_eq!(names("awk 'NR>=10 && NR<=20' FILE"), ["FILE"]);
+        assert!(names("top -o %MEM").is_empty() && names("git reset --soft HEAD~1").is_empty() && names("curl -LO URL") == ["URL"]);
+        let values = [("USER", "bob"), ("JUMP_HOST", "gw"), ("HOST", "")].map(|(n, v)| (n.to_string(), v.to_string()));
+        assert_eq!(fill("ssh -J USER@JUMP_HOST USER@HOST", &values, "USER"), ("ssh -J bob@gw bob@HOST".into(), vec![7, 8, 9, 14, 15, 16]));
     }
 
     #[test]

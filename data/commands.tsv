@@ -30,7 +30,7 @@ sed	sed '/^$/d' FILE	Remove empty lines
 sed	sed -E 's/^[[:space:]]+|[[:space:]]+$//g' FILE	Trim spaces at both ends of each line
 sed	sed 's|OLD_PATH|NEW_PATH|g' FILE	Replace text containing slashes, such as paths
 sed	sed -i '1i TEXT' FILE	Insert a line at the top of a file
-sed	sed -n '/START/,/END/p' FILE	Print the block between two patterns
+sed	sed -n '/START_PATTERN/,/END_PATTERN/p' FILE	Print the block between two patterns
 top	top [OPTION]...
 top	top	Watch live CPU and memory use (q quits)
 top	top -o %MEM	Sort by memory use
