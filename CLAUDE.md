@@ -9,6 +9,7 @@ No Rust on the host; everything runs in Docker.
 - Build and test: `docker build -t bashpedia .`
 - Try it: `docker run --rm -it bashpedia`, then press `Ctrl+R`
 - Test on GitHub: every push runs `tests/` (see `.github/workflows/build.yml`)
+- Build natively on Ubuntu: the `bash ubuntu` block in `README.md` (CI job `native` runs it)
 - Package for Linux: `docker build --target dist --output dist .`, copy `dist/` over, run `sh install.sh`
 
 ## Rules

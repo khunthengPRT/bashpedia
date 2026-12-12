@@ -17,8 +17,15 @@ jobs:
       - run: cat tests/ui.sh tests/bookmarks.sh | docker run --rm -i bashpedia bash -e
       - run: cat tests/ui.sh tests/search.sh | docker run --rm -i bashpedia bash -e
         if: ${{ !cancelled() }}
+      - run: cat tests/ui.sh tests/history.sh | docker run --rm -i bashpedia bash -e
+        if: ${{ !cancelled() }}
       - run: sudo apt-get install -qy tmux && cat tests/ui.sh tests/distros.sh | bash -e
         if: ${{ !cancelled() }}
+  native: # README's Ubuntu steps in a clean Ubuntu, without our Dockerfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash tests/native.sh
   commands:
     runs-on: ubuntu-latest
     timeout-minutes: 20

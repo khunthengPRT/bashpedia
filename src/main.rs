@@ -9,16 +9,17 @@ use std::{cell::Cell, cmp::Reverse, collections::{HashMap, HashSet}, env, fs, pa
 const DATA: &str = include_str!("../data/commands.tsv");
 /// Uppercase words in commands that are real text, not placeholders.
 const LITERALS: [&str; 8] = ["NR", "NF", "END", "HEAD", "MEM", "CPU", "PERCENT_MEM", "PERCENT_CPU"];
+const ARM: &str = "Press Ctrl+D again to delete from history";
 
-/// `tool` is empty for history and saved commands; `desc` is empty for syntax rows.
-struct Entry { tool: String, cmd: String, desc: String, low_cmd: String, low_desc: String, saved: Cell<bool>, uses: u32 }
+/// `tool` is empty for history and saved commands; `desc` is empty for syntax rows; `gone` was deleted with Ctrl+D.
+struct Entry { tool: String, cmd: String, desc: String, low_cmd: String, low_desc: String, saved: Cell<bool>, gone: Cell<bool>, uses: u32 }
 
 /// Lowercase with the same number of chars, so match positions stay valid.
 fn lower(s: &str) -> String { s.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect() }
 
 impl Entry {
     fn new(tool: &str, cmd: &str, desc: &str) -> Self {
-        Self { tool: tool.into(), cmd: cmd.into(), desc: desc.into(), low_cmd: lower(cmd), low_desc: lower(desc), saved: Cell::new(false), uses: 0 }
+        Self { tool: tool.into(), cmd: cmd.into(), desc: desc.into(), low_cmd: lower(cmd), low_desc: lower(desc), saved: Cell::new(false), gone: Cell::new(false), uses: 0 }
     }
 
     /// Higher is better, with the char positions that matched (description positions follow the command's); `None` means no match.
@@ -52,8 +53,8 @@ fn bookmarks() -> (Vec<Entry>, Vec<Entry>) {
     }).partition(|e| e.desc.is_empty())
 }
 
-/// Parses `history` output: newest first, without duplicates, counting how often each was run.
-fn history(text: &str) -> Vec<Entry> {
+/// Parses `history` output, oldest first.
+fn from_history(text: &str) -> Vec<String> {
     let (mut cmds, mut n): (Vec<String>, u64) = (vec![], 0);
     for line in text.lines() {
         if cmds.is_empty() { n = line.trim_start().split([' ', '*']).next().and_then(|s| s.parse().ok()).unwrap_or(0); }
@@ -65,8 +66,28 @@ fn history(text: &str) -> Vec<Entry> {
             _ => {}
         }
     }
+    cmds
+}
+
+/// Our log, oldest first: one `time TAB command` per line, the command with `\` and newline escaped.
+fn from_log(text: &str) -> Vec<String> {
+    text.split('\n').filter_map(|l| l.split_once('\t').filter(|(t, _)| t.parse::<u64>().is_ok()).map(|(_, c)| unescape(c))).collect()
+}
+
+fn escape(s: &str) -> String { s.replace('\\', "\\\\").replace('\n', "\\n") }
+
+fn unescape(s: &str) -> String {
+    let (mut out, mut chars) = (String::new(), s.chars());
+    while let Some(c) = chars.next() {
+        out.push(if c != '\\' { c } else { match chars.next() { Some('n') => '\n', Some(c) => c, None => '\\' } });
+    }
+    out
+}
+
+/// Newest first, without duplicates, counting how often each was run.
+fn history(cmds: &[String]) -> Vec<Entry> {
     let mut uses: HashMap<&String, u32> = HashMap::new();
-    for c in &cmds { *uses.entry(c).or_default() += 1; }
+    for c in cmds { *uses.entry(c).or_default() += 1; }
     let mut seen = HashSet::new();
     cmds.iter().rev().filter(|c| seen.insert(*c)).map(|c| Entry { uses: uses[c], ..Entry::new("", c, "") }).collect()
 }
@@ -98,10 +119,52 @@ fn fill(cmd: &str, values: &[(String, String)], current: &str) -> (String, Vec<u
     (out + &cmd[last..], marks)
 }
 
-/// The user's own bookmarks file; each line is `command[TAB description]`.
-fn saved_path() -> PathBuf {
+/// A file in `$XDG_DATA_HOME/bashpedia` (default `~/.local/share/bashpedia`).
+fn data_path(name: &str) -> PathBuf {
     let data = env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(PathBuf::from);
-    data.unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share")).join("bashpedia/bookmarks.tsv")
+    data.unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share")).join("bashpedia").join(name)
+}
+
+/// Creates the log from `history` output unless another shell already did: the file appears whole, and only once.
+fn import(log: &Path, cmds: &[String]) -> io::Result<()> {
+    if let Some(dir) = log.parent() { fs::create_dir_all(dir)?; }
+    let (tmp, text) = (log.with_extension(format!("{}.tmp", std::process::id())), cmds.iter().map(|c| format!("0\t{}\n", escape(c))).collect::<String>());
+    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?.write_all(text.as_bytes())?;
+    let linked = fs::hard_link(&tmp, log);
+    fs::remove_file(&tmp)?;
+    match linked { Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()), done => done }
+}
+
+/// Removes every logged copy of a command, keeping other lines byte for byte. Writes a new file and renames it, so a full disk cannot lose the rest.
+fn delete(log: &Path, e: &Entry) -> io::Result<usize> {
+    if !e.tool.is_empty() { return Err(io::Error::other("it is built in")); }
+    let (old, cmd) = (fs::read(log)?, escape(&e.cmd));
+    let lines: Vec<&[u8]> = old.split(|&b| b == b'\n').collect();
+    let kept: Vec<&[u8]> = lines.iter().copied().filter(|l| l.splitn(2, |&b| b == b'\t').nth(1) != Some(cmd.as_bytes())).collect();
+    if kept.len() == lines.len() { return Err(io::Error::other("not in history.tsv")); }
+    let tmp = log.with_extension(format!("{}.tmp", std::process::id()));
+    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?.write_all(&kept.join(&b'\n'))?;
+    fs::rename(&tmp, log)?;
+    Ok(lines.len() - kept.len())
+}
+
+/// What export writes: the commands the list shows for `query`, oldest first like `history`, without built-ins.
+fn exported(entries: &[Entry], query: &str) -> (usize, String) {
+    let cmds: Vec<_> = rank(entries, query).into_iter().rev().filter(|h| h.0.tool.is_empty()).map(|h| format!("{}\n", h.0.cmd)).collect();
+    (cmds.len(), cmds.concat())
+}
+
+/// Writes to the first free `~/bashpedia-export[-N].txt`, never overwriting, and returns its name.
+fn export_file(text: &str) -> io::Result<String> {
+    for n in 1.. {
+        let name = if n == 1 { "bashpedia-export.txt".into() } else { format!("bashpedia-export-{n}.txt") };
+        let path = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(&name);
+        match fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            file => { file?.write_all(text.as_bytes())?; return Ok(name) }
+        }
+    }
+    unreachable!()
 }
 
 /// Adds saved commands, replacing the same command in history but keeping its use count.
@@ -134,7 +197,7 @@ fn toggle(path: &Path, e: &Entry) -> io::Result<()> {
 fn rank<'a>(entries: &'a [Entry], query: &str) -> Vec<(&'a Entry, Vec<usize>)> {
     let query = lower(query);
     let terms: Vec<_> = query.split_whitespace().collect();
-    let mut hits: Vec<_> = entries.iter().filter_map(|e| {
+    let mut hits: Vec<_> = entries.iter().filter(|e| !e.gone.get()).filter_map(|e| {
         let (mut total, mut marks) = (0, vec![]);
         for t in &terms { let (score, m) = e.score(t)?; total += score; marks.extend(m); }
         Some((total, e, marks))
@@ -184,7 +247,7 @@ fn draw(prompt: &str, hits: &[(&Entry, Vec<usize>)], sel: usize, syntax: &[Entry
     }
     let word = |t: &str| syntax.iter().find(|s| s.tool == t);
     let help = hits.get(sel).and_then(|(e, _)| word(&e.tool).or_else(|| e.cmd.split_whitespace().find_map(word)));
-    let hint = help.map_or("Enter insert, Ctrl+S save/remove, Esc cancel".into(), |s| format!("Syntax: {}", s.cmd));
+    let hint = help.map_or("Enter insert, ^S save, ^D delete, ^O export, Esc cancel".into(), |s| format!("Syntax: {}", s.cmd));
     if h > 2 {
         let note = clip(if msg.is_empty() { &hint } else { msg }, w);
         queue!(out, MoveTo(0, h - 1), SetForegroundColor(Color::Yellow), Print(note), ResetColor)?;
@@ -234,7 +297,7 @@ fn ask(e: &Entry, syntax: &[Entry]) -> io::Result<Option<Option<String>>> {
     Ok(Some(Some(fill(&e.cmd, &values, "").0)))
 }
 
-fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, mut query: String) -> io::Result<Option<String>> {
+fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, log: &Path, mut query: String) -> io::Result<Option<String>> {
     enable_raw_mode()?;
     let _screen = Screen;
     execute!(io::stderr(), EnterAlternateScreen, DisableLineWrap)?;
@@ -243,7 +306,7 @@ fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, mut query: String) -> 
     let (mut hits, mut sel, mut msg) = (rank(entries, &query), 0, String::new());
     loop {
         draw(&format!("> {query}"), &hits, sel, syntax, &msg)?;
-        let (old, event) = (query.clone(), event::read()?);
+        let (old, event, armed) = (query.clone(), event::read()?, msg == ARM);
         msg.clear();
         if !edit(&mut query, &event) && let Event::Key(k) = event {
             match (k.code, k.modifiers - KeyModifiers::SHIFT) {
@@ -260,24 +323,46 @@ fn run(entries: &[Entry], syntax: &[Entry], saved: &Path, mut query: String) -> 
                         Err(err) => format!("Cannot save: {err}"),
                     }
                 },
+                // Two presses, so a habitual Ctrl+D (exit) deletes nothing
+                (Char('d'), KeyModifiers::CONTROL) => if let Some((e, _)) = hits.get(sel) {
+                    msg = if !armed { ARM.into() } else { match delete(log, e) {
+                        Ok(n) => { e.gone.set(!e.saved.get()); format!("Deleted {n}") }
+                        Err(err) => format!("Cannot delete: {err}"),
+                    } }
+                },
+                (Char('o'), KeyModifiers::CONTROL) => {
+                    let (n, text) = exported(entries, &query);
+                    msg = match export_file(&text) { Ok(name) => format!("Exported {n} to ~/{name}"), Err(err) => format!("Cannot export: {err}") };
+                }
                 _ => {}
             }
         }
-        if query != old { hits = rank(entries, &query); sel = 0; }
+        if query != old { sel = 0; }
+        if query != old || msg.starts_with("Deleted") { hits = rank(entries, &query); sel = sel.min(hits.len().saturating_sub(1)); }
     }
 }
 
+/// `bashpedia [--] QUERY` opens the list; `--import` creates the log from `history` on stdin; `--export [QUERY]` prints commands.
 fn main() -> ExitCode {
+    let args: Vec<String> = env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let mode = args.first().map_or("", String::as_str);
+    let query = if matches!(mode, "--" | "--export") { args.get(1) } else { args.first() }.cloned().unwrap_or_default();
+    let (log, path) = (data_path("history.tsv"), data_path("bookmarks.tsv"));
     let mut input = vec![];
-    if !io::stdin().is_terminal() { let _ = io::stdin().read_to_end(&mut input); }
-    let (syntax, mut commands) = bookmarks();
-    let mut entries = history(&String::from_utf8_lossy(&input));
-    let path = saved_path();
+    if mode != "--export" && !io::stdin().is_terminal() { let _ = io::stdin().read_to_end(&mut input); }
+    let mut cmds = from_history(&String::from_utf8_lossy(&input));
+    if mode == "--import" {
+        return import(&log, &cmds).map_or_else(|e| { eprintln!("bashpedia: {e}"); ExitCode::FAILURE }, |_| ExitCode::SUCCESS);
+    }
+    // Bash pipes its history only while our log is not being written
+    if cmds.is_empty() { cmds = from_log(&String::from_utf8_lossy(&fs::read(&log).unwrap_or_default())); }
+    let mut entries = history(&cmds);
     add_saved(&mut entries, &String::from_utf8_lossy(&fs::read(&path).unwrap_or_default()));
+    if mode == "--export" { let _ = io::stdout().write_all(exported(&entries, &query).1.as_bytes()); return ExitCode::SUCCESS; }
+    let (syntax, mut commands) = bookmarks();
     for c in &mut commands { c.uses = entries.iter().find(|e| e.cmd == c.cmd).map_or(0, |e| e.uses); }
     entries.extend(commands);
-    let query = env::args_os().nth(1).unwrap_or_default().to_string_lossy().into_owned();
-    match run(&entries, &syntax, &path, query) {
+    match run(&entries, &syntax, &path, &log, query) {
         Ok(Some(cmd)) => { println!("{cmd}"); ExitCode::SUCCESS }
         Ok(None) => ExitCode::FAILURE,
         Err(e) => { eprintln!("bashpedia: {e}"); ExitCode::FAILURE }
@@ -287,6 +372,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn h(text: &str) -> Vec<Entry> { history(&from_history(text)) }
     fn cmds(hits: Vec<(&Entry, Vec<usize>)>) -> Vec<&str> { hits.into_iter().map(|h| h.0.cmd.as_str()).collect() }
 
     #[test]
@@ -313,17 +399,17 @@ mod tests {
         let (_, cmds) = bookmarks();
         let (e, marks) = &rank(&cmds, "zombie")[0];
         assert!(!marks.is_empty() && marks.iter().all(|&m| m >= e.cmd.chars().count()));
-        assert_eq!(rank(&history("    1  echo Ärger\n"), "ä")[0].1, [5]);
+        assert_eq!(rank(&h("    1  echo Ärger\n"), "ä")[0].1, [5]);
     }
 
     #[test]
     fn use_counts_break_ties_only() {
-        let h = history("    1  a x\n    2  a x\n    3  a x\n    4  a y\n");
+        let h = h("    1  a x\n    2  a x\n    3  a x\n    4  a y\n");
         assert_eq!(h.iter().map(|e| (e.cmd.as_str(), e.uses)).collect::<Vec<_>>(), [("a y", 1), ("a x", 3)]);
         assert_eq!(cmds(rank(&h, "a")), ["a x", "a y"]);
         assert_eq!(cmds(rank(&h, "")), ["a y", "a x"]);
         let text: String = (1..=6).map(|i| format!("{i:>5}  echo {}\n", if i < 6 { "xbeta" } else { "beta" })).collect();
-        assert_eq!(cmds(rank(&history(&text), "beta"))[0], "echo beta");
+        assert_eq!(cmds(rank(&h(&text), "beta"))[0], "echo beta");
     }
 
     #[test]
@@ -345,7 +431,7 @@ mod tests {
 
     #[test]
     fn history_is_newest_first_unique_and_multiline() {
-        let h = history("    8  ls\n    9* echo 'a\n 10 b'\n   10  ls\n");
+        let h = h("    8  ls\n    9* echo 'a\n 10 b'\n   10  ls\n");
         assert_eq!(h.iter().map(|e| e.cmd.as_str()).collect::<Vec<_>>(), ["ls", "echo 'a\n 10 b'"]);
     }
 
@@ -357,12 +443,40 @@ mod tests {
         toggle(&path, &cmd).unwrap();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         fs::write(&path, "a b\tkeep\nmake\t").unwrap(); // hand-edited: no final newline
-        let mut entries = history("    1  make\n    2  ls\n");
+        let mut entries = h("    1  make\n    2  ls\n");
         add_saved(&mut entries, &fs::read_to_string(&path).unwrap());
         assert_eq!(entries.iter().map(|e| (e.cmd.as_str(), e.saved.get())).collect::<Vec<_>>(), [("ls", false), ("make", true), ("a b", true)]);
         toggle(&path, &cmd).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "a b\tkeep\n");
         assert!(toggle(&path, &Entry::new("", "a\nb", "")).is_err() && toggle(&path, &Entry::new("ls", "ls", "")).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn log_escapes_counts_and_exports() {
+        for s in ["a\tb", "x\\ny", "one\ntwo", "a & b", "a\rb", "end\\"] { assert_eq!(unescape(&escape(s)), s); }
+        let e = history(&from_log("0\tls\n5\tls\njunk\nx\ty\n7\techo a\\nb\\\\n\n"));
+        assert_eq!(e.iter().map(|e| (e.cmd.as_str(), e.uses)).collect::<Vec<_>>(), [("echo a\nb\\n", 1), ("ls", 2)]);
+        let mut e = history(&["a", "b"].map(String::from));
+        e.push(Entry::new("ls", "ls -l", "List"));
+        assert_eq!(exported(&e, ""), (2, "a\nb\n".to_string()));
+    }
+
+    #[test]
+    fn import_once_and_delete_by_bytes() {
+        use std::os::unix::fs::PermissionsExt;
+        fn mode(p: &Path) -> u32 { fs::metadata(p).unwrap().permissions().mode() & 0o777 }
+        let dir = env::temp_dir().join(format!("bashpedia-log-{}", std::process::id()));
+        let log = dir.join("bashpedia/history.tsv");
+        import(&log, &from_history("    1  a\n    2  b\\c\n")).unwrap();
+        import(&log, &from_history("    1  other\n")).unwrap(); // another shell got there first
+        assert_eq!((fs::read_to_string(&log).unwrap(), mode(&log)), ("0\ta\n0\tb\\\\c\n".to_string(), 0o600));
+        fs::write(&log, b"0\tls\n0\tcaf\xe9\n5\tls\n6\tb\\\\c\n").unwrap();
+        assert_eq!(delete(&log, &Entry::new("", "ls", "")).unwrap(), 2);
+        assert_eq!(delete(&log, &Entry::new("", "b\\c", "")).unwrap(), 1);
+        assert_eq!((fs::read(&log).unwrap(), mode(&log)), (b"0\tcaf\xe9\n".to_vec(), 0o600));
+        assert!(delete(&log, &Entry::new("", "ls", "")).is_err() && delete(&log, &Entry::new("ls", "ls -l", "")).is_err());
+        assert_eq!(fs::read_dir(log.parent().unwrap()).unwrap().count(), 1); // no temp file left
         fs::remove_dir_all(dir).unwrap();
     }
 }

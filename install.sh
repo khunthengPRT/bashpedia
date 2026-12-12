@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 dir=$HOME/.local/lib/bashpedia
 mkdir -p "$dir"
-install -m 755 bashpedia "$dir/"
+bin=bashpedia; [ -f "$bin" ] || bin=target/release/bashpedia # dist/ or a cargo build in the repo
+install -m 755 "$bin" "$dir/bashpedia"
 install -m 644 bashpedia.bash "$dir/"
 line='source ~/.local/lib/bashpedia/bashpedia.bash'
 grep -qxF "$line" ~/.bashrc 2>/dev/null || printf '\n%s\n' "$line" >> ~/.bashrc

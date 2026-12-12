@@ -15,7 +15,7 @@ keys clear Enter; keys C-r; tmux resize-window -t t -x 5 -y 1; sleep 1; keys Dow
 keys C-u; keys grep; sees 'Syntax: grep'; keys Escape
 
 S=u; open bash; S=t; keys 'echo from-t' Enter; S=u; keys 'echo from-u' Enter # two searches open at once
-S=t; keys C-r; S=u; keys C-r; S=t; keys C-s; sees Saved; S=u; keys C-s; sees Saved; keys Escape; S=t; keys Escape
+S=t; keys C-r; keys from-t; S=u; keys C-r; keys from-u; S=t; keys C-s; sees Saved; S=u; keys C-s; sees Saved; keys Escape; S=t; keys Escape
 check 'grep -q from-t $F && grep -q from-u $F'
 
 printf 'caf\351 x\nkeepme now\n' > "$F"; cp "$F" /tmp/before # not valid UTF-8: load it, never rewrite it
