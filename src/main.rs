@@ -372,7 +372,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn h(text: &str) -> Vec<Entry> { history(&from_history(text)) }
+    fn parsed(text: &str) -> Vec<Entry> { history(&from_history(text)) }
     fn cmds(hits: Vec<(&Entry, Vec<usize>)>) -> Vec<&str> { hits.into_iter().map(|h| h.0.cmd.as_str()).collect() }
 
     #[test]
@@ -399,17 +399,17 @@ mod tests {
         let (_, cmds) = bookmarks();
         let (e, marks) = &rank(&cmds, "zombie")[0];
         assert!(!marks.is_empty() && marks.iter().all(|&m| m >= e.cmd.chars().count()));
-        assert_eq!(rank(&h("    1  echo Ärger\n"), "ä")[0].1, [5]);
+        assert_eq!(rank(&parsed("    1  echo Ärger\n"), "ä")[0].1, [5]);
     }
 
     #[test]
     fn use_counts_break_ties_only() {
-        let h = h("    1  a x\n    2  a x\n    3  a x\n    4  a y\n");
+        let h = parsed("    1  a x\n    2  a x\n    3  a x\n    4  a y\n");
         assert_eq!(h.iter().map(|e| (e.cmd.as_str(), e.uses)).collect::<Vec<_>>(), [("a y", 1), ("a x", 3)]);
         assert_eq!(cmds(rank(&h, "a")), ["a x", "a y"]);
         assert_eq!(cmds(rank(&h, "")), ["a y", "a x"]);
         let text: String = (1..=6).map(|i| format!("{i:>5}  echo {}\n", if i < 6 { "xbeta" } else { "beta" })).collect();
-        assert_eq!(cmds(rank(&h(&text), "beta"))[0], "echo beta");
+        assert_eq!(cmds(rank(&parsed(&text), "beta"))[0], "echo beta");
     }
 
     #[test]
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn history_is_newest_first_unique_and_multiline() {
-        let h = h("    8  ls\n    9* echo 'a\n 10 b'\n   10  ls\n");
+        let h = parsed("    8  ls\n    9* echo 'a\n 10 b'\n   10  ls\n");
         assert_eq!(h.iter().map(|e| e.cmd.as_str()).collect::<Vec<_>>(), ["ls", "echo 'a\n 10 b'"]);
     }
 
@@ -443,7 +443,7 @@ mod tests {
         toggle(&path, &cmd).unwrap();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         fs::write(&path, "a b\tkeep\nmake\t").unwrap(); // hand-edited: no final newline
-        let mut entries = h("    1  make\n    2  ls\n");
+        let mut entries = parsed("    1  make\n    2  ls\n");
         add_saved(&mut entries, &fs::read_to_string(&path).unwrap());
         assert_eq!(entries.iter().map(|e| (e.cmd.as_str(), e.saved.get())).collect::<Vec<_>>(), [("ls", false), ("make", true), ("a b", true)]);
         toggle(&path, &cmd).unwrap();
