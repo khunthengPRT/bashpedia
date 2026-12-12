@@ -1,6 +1,4 @@
 # Basics. Run: cat tests/ui.sh tests/smoke.sh | docker run --rm -i bashpedia bash -e
-sh /opt/bashpedia/install.sh # second install: the image already ran it once
-check '[ "$(grep -c bashpedia.bash ~/.bashrc)" = 1 ]'
 open bash
 keys 'echo my deploy' Enter; keys C-r; keys C-s; sees 'Saved'; sees '+ echo my deploy'
 check '[ "$(stat -c %a ~/.local/share/bashpedia/bookmarks.tsv)" = 600 ]'

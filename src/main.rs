@@ -32,18 +32,12 @@ impl Entry {
         if let Some(i) = self.low_desc.find(term) { return Some((1, span(&self.low_desc, i, cmd.chars().count()))); }
         // "dkr" finds "docker": a word with the same first letter and the rest in order
         let chars: Vec<char> = cmd.chars().collect();
-        let mut start = 0;
-        while start < chars.len() {
-            let end = (start..chars.len()).find(|&j| chars[j].is_whitespace()).unwrap_or(chars.len());
+        for start in (0..chars.len()).filter(|&i| i == 0 || chars[i - 1].is_whitespace()) {
             let (mut marks, mut j) = (vec![], start);
             for t in term.chars() {
-                while j < end && chars[j] != t { j += 1; }
-                if j == end { break; }
-                marks.push(j);
-                j += 1;
+                match chars[j..].iter().take_while(|c| !c.is_whitespace()).position(|&c| c == t) { Some(k) => { marks.push(j + k); j += k + 1 } None => break }
             }
             if marks.len() == n && marks[0] == start { return Some((0, marks)); }
-            start = end + 1;
         }
         None
     }
