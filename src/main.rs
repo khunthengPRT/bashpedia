@@ -125,14 +125,24 @@ fn data_path(name: &str) -> PathBuf {
     data.unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share")).join("bashpedia").join(name)
 }
 
+/// Writes a file only the user can read, creating its folder.
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() { fs::create_dir_all(dir)?; }
+    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?.write_all(bytes)
+}
+
+/// Writes a temp file beside `path`, then `place`s it (link or rename); the temp file never outlives an error.
+fn via_temp(path: &Path, bytes: &[u8], place: fn(&Path, &Path) -> io::Result<()>) -> io::Result<()> {
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let done = write_private(&tmp, bytes).and_then(|_| place(&tmp, path));
+    let _ = fs::remove_file(&tmp);
+    done
+}
+
 /// Creates the log from `history` output unless another shell already did: the file appears whole, and only once.
 fn import(log: &Path, cmds: &[String]) -> io::Result<()> {
-    if let Some(dir) = log.parent() { fs::create_dir_all(dir)?; }
-    let (tmp, text) = (log.with_extension(format!("{}.tmp", std::process::id())), cmds.iter().map(|c| format!("0\t{}\n", escape(c))).collect::<String>());
-    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?.write_all(text.as_bytes())?;
-    let linked = fs::hard_link(&tmp, log);
-    fs::remove_file(&tmp)?;
-    match linked { Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()), done => done }
+    let text: String = cmds.iter().map(|c| format!("0\t{}\n", escape(c))).collect();
+    match via_temp(log, text.as_bytes(), |tmp, path| fs::hard_link(tmp, path)) { Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()), done => done }
 }
 
 /// Removes every logged copy of a command, keeping other lines byte for byte. Writes a new file and renames it, so a full disk cannot lose the rest.
@@ -142,13 +152,11 @@ fn delete(log: &Path, e: &Entry) -> io::Result<usize> {
     let lines: Vec<&[u8]> = old.split(|&b| b == b'\n').collect();
     let kept: Vec<&[u8]> = lines.iter().copied().filter(|l| l.splitn(2, |&b| b == b'\t').nth(1) != Some(cmd.as_bytes())).collect();
     if kept.len() == lines.len() { return Err(io::Error::other("not in history.tsv")); }
-    let tmp = log.with_extension(format!("{}.tmp", std::process::id()));
-    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?.write_all(&kept.join(&b'\n'))?;
-    fs::rename(&tmp, log)?;
+    via_temp(log, &kept.join(&b'\n'), |tmp, path| fs::rename(tmp, path))?;
     Ok(lines.len() - kept.len())
 }
 
-/// What export writes: the commands the list shows for `query`, oldest first like `history`, without built-ins.
+/// What export writes: the commands the list shows for `query`, reversed like `history` (newest or best match last), without built-ins.
 fn exported(entries: &[Entry], query: &str) -> (usize, String) {
     let cmds: Vec<_> = rank(entries, query).into_iter().rev().filter(|h| h.0.tool.is_empty()).map(|h| format!("{}\n", h.0.cmd)).collect();
     (cmds.len(), cmds.concat())
@@ -156,10 +164,10 @@ fn exported(entries: &[Entry], query: &str) -> (usize, String) {
 
 /// Writes to the first free `~/bashpedia-export[-N].txt`, never overwriting, and returns its name.
 fn export_file(text: &str) -> io::Result<String> {
+    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
     for n in 1.. {
         let name = if n == 1 { "bashpedia-export.txt".into() } else { format!("bashpedia-export-{n}.txt") };
-        let path = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(&name);
-        match fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path) {
+        match fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(home.join(&name)) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             file => { file?.write_all(text.as_bytes())?; return Ok(name) }
         }
@@ -186,9 +194,7 @@ fn toggle(path: &Path, e: &Entry) -> io::Result<()> {
     let mut lines: Vec<_> = old.lines().filter(|l| l.split('\t').next() != Some(&e.cmd)).collect();
     let new = format!("{}\t{}", e.cmd, e.desc);
     if !e.saved.get() { lines.push(&new); }
-    if let Some(dir) = path.parent() { fs::create_dir_all(dir)?; }
-    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    file.write_all(lines.iter().map(|l| format!("{l}\n")).collect::<String>().as_bytes())?;
+    write_private(path, lines.iter().map(|l| format!("{l}\n")).collect::<String>().as_bytes())?; // in place: a read-only file must refuse
     e.saved.set(!e.saved.get());
     Ok(())
 }
@@ -372,6 +378,8 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    fn mode(p: &Path) -> u32 { fs::metadata(p).unwrap().permissions().mode() & 0o777 }
     fn parsed(text: &str) -> Vec<Entry> { history(&from_history(text)) }
     fn cmds(hits: Vec<(&Entry, Vec<usize>)>) -> Vec<&str> { hits.into_iter().map(|h| h.0.cmd.as_str()).collect() }
 
@@ -437,11 +445,10 @@ mod tests {
 
     #[test]
     fn saving_and_removing_keeps_other_lines() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = env::temp_dir().join(format!("bashpedia-test-{}", std::process::id()));
         let (path, cmd) = (dir.join("new/bookmarks.tsv"), Entry::new("", "make", ""));
         toggle(&path, &cmd).unwrap();
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(mode(&path), 0o600);
         fs::write(&path, "a b\tkeep\nmake\t").unwrap(); // hand-edited: no final newline
         let mut entries = parsed("    1  make\n    2  ls\n");
         add_saved(&mut entries, &fs::read_to_string(&path).unwrap());
@@ -464,8 +471,6 @@ mod tests {
 
     #[test]
     fn import_once_and_delete_by_bytes() {
-        use std::os::unix::fs::PermissionsExt;
-        fn mode(p: &Path) -> u32 { fs::metadata(p).unwrap().permissions().mode() & 0o777 }
         let dir = env::temp_dir().join(format!("bashpedia-log-{}", std::process::id()));
         let log = dir.join("bashpedia/history.tsv");
         import(&log, &from_history("    1  a\n    2  b\\c\n")).unwrap();

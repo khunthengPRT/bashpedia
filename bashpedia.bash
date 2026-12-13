@@ -1,6 +1,6 @@
 # Sourced from ~/.bashrc by install.sh. Before that line you may set BASHPEDIA_KEY (default \C-r) or BASHPEDIA_HISTORY=0.
 [[ $- == *i* ]] || return 0
-bashpedia() { "${BASH_SOURCE[0]%/*}/bashpedia" "$@"; } # the program sits beside this file
+bashpedia() { XDG_DATA_HOME=${XDG_DATA_HOME-} "${BASH_SOURCE[0]%/*}/bashpedia" "$@"; } # beside this file; same folder as the hook even if XDG is not exported
 __bashpedia_file() { __bashpedia_f=${XDG_DATA_HOME:-$HOME/.local/share}/bashpedia/history.tsv; } # on every call: XDG may change
 __bashpedia() {
   local cmd src=history; __bashpedia_file
@@ -20,12 +20,12 @@ __bashpedia_log() { # appends the command that just ran, as bash recorded it, so
   fi
   __bashpedia_last=$h; unset __bashpedia_ran; return $s # keeps $? for the rest of PROMPT_COMMAND
 }
-if [[ ${BASHPEDIA_HISTORY-} != 0 && ${PROMPT_COMMAND[*]-} != *__bashpedia_log* ]]; then
-  PROMPT_COMMAND[0]="__bashpedia_log && :"$'\n'${PROMPT_COMMAND[0]-} # first, to see $?; "&& :" stops `set -e` exiting
+if [[ ${BASHPEDIA_HISTORY-} != 0 && ${PROMPT_COMMAND[*]-} != *__bashpedia_log* ]] && (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )); then # PS0: bash 4.4
+  __bashpedia_nl=$'\n'; PROMPT_COMMAND[0]="__bashpedia_log && :${PROMPT_COMMAND[0]:+$__bashpedia_nl${PROMPT_COMMAND[0]}}" # first, to see $?; "&& :" stops `set -e` exiting
   PS0+='${__bashpedia_ran:=}' # expands to nothing, and marks that a command ran (an empty Enter does not)
 fi
 __bashpedia_key=${BASHPEDIA_KEY:-\\C-r}
 [[ $__bashpedia_key == '\C-'* || $__bashpedia_key == '\e'* ]] ||
   { echo 'bashpedia: BASHPEDIA_KEY must start with \C- or \e; using \C-r' >&2; __bashpedia_key='\C-r'; }
 for __map in emacs vi-insert vi-command; do bind -m "$__map" -x "\"$__bashpedia_key\": __bashpedia"; done
-unset __map __bashpedia_key
+unset __map __bashpedia_key __bashpedia_nl

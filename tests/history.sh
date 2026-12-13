@@ -14,8 +14,9 @@ check "! grep -q secret $L && ! cut -f2 $L | grep -qx pwd"
 for S in a b; do keys "PROMPT_COMMAND+=\$'\\n''history -a; history -n'" Enter; done
 S=b; keys 'echo b-only' Enter; S=a; keys Enter; keys Enter # empty Enter after loading b's history logs nothing
 check "[ \$(grep -c b-only $L) = 1 ]"
-keys 'echo "one' Enter; keys 'two"' Enter; check "grep -qF 'echo \"one\\ntwo\"' $L"
-keys C-r; keys two; check '[ "$(row 2)" = "  echo \"one two\"" ]'; keys Escape
+keys 'echo "one' Enter; keys 'two"' Enter; check "[ \$(grep -cF 'echo \"one\\ntwo\"' $L) = 1 ]"
+keys C-r; keys two; check '[ "$(row 2)" = "  echo \"one two\"" ]'; keys Enter; sees 'two"' # both lines back, not run
+check "[ \$(grep -c one $L) = 1 ]"; keys C-u
 
 touch /home/h/bashpedia-export.txt
 keys C-r; keys from; keys C-o; sees 'Exported 2 to ~/bashpedia-export-2.txt'; keys Escape
@@ -25,7 +26,7 @@ keys 'set -o noclobber; bashpedia --export > /tmp/f; set +o noclobber' Enter; se
 
 S=e; open bash # set -eu, an array PROMPT_COMMAND, sourced twice
 keys "set -eu; PROMPT_COMMAND=('echo st=\$?'); . ~/.local/lib/bashpedia/bashpedia.bash; . ~/.local/lib/bashpedia/bashpedia.bash" Enter
-keys '! true' Enter; sees 'st=1'
+keys '! true' Enter; sees 'st=1'; keys C-r; keys zzz; sees '> zzz'; keys Escape
 keys 'echo "${PROMPT_COMMAND[*]}" | grep -c __bashpedia_log > /tmp/n; echo ali""ve' Enter; sees alive; check '[ "$(cat /tmp/n)" = 1 ]'
 
 S=t; open bash; R=/root/.local/share/bashpedia/history.tsv
@@ -41,7 +42,10 @@ keys -- --export; keys C-r; sees '> --export'; keys Escape; keys C-u
 keys "rm $R" Enter; keys 'echo gone' Enter; check "[ ! -e $R ]" # not recreated; Ctrl+R falls back to bash's history
 keys C-r; check '[ "$(row 2)" = "  echo gone" ]'; keys Escape
 mkdir -p /tmp/xdg/bashpedia; touch /tmp/xdg/bashpedia/history.tsv
-keys 'export XDG_DATA_HOME=/tmp/xdg' Enter; keys 'echo xdg' Enter; check 'grep -q "echo xdg" /tmp/xdg/bashpedia/history.tsv'
+keys 'export XDG_DATA_HOME=/tmp/xdg' Enter; keys 'echo xdg' Enter; check 'grep -q "echo xdg" /tmp/xdg/bashpedia/history.tsv'; keys C-r; keys xdg; check '[ "$(row 2)" = "  echo xdg" ]'; keys Escape
+echo 'PROMPT_COMMAND=; . ~/.local/lib/bashpedia/bashpedia.bash; PROMPT_COMMAND="$PROMPT_COMMAND; echo pc-ok"' > /tmp/rc
+S=c; open 'bash --rcfile /tmp/rc'
+keys 'echo hi' Enter; check '[ $(tmux capture-pane -pt c | grep -c pc-ok) -ge 2 ]' # a later "$PROMPT_COMMAND; ..." still runs
 
 mkdir -p /tmp/big/bashpedia; seq 100000 | sed 's/^/0\techo n/' > /tmp/big/bashpedia/history.tsv
 S=p; open 'env XDG_DATA_HOME=/tmp/big bash'

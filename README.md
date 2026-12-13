@@ -10,7 +10,8 @@ From a clone of this repository. Ubuntu's own `cargo` is too old (Bashpedia need
 sudo apt-get update && sudo apt-get install -y build-essential curl git
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 . "$HOME/.cargo/env"
-cargo test --locked && cargo build --release --locked
+cargo test --locked
+cargo build --release --locked
 sh install.sh
 ```
 
@@ -36,7 +37,7 @@ docker build --target dist --output dist . && sh dist/install.sh   # install the
 | Ctrl+O | write the listed commands to `~/bashpedia-export.txt` (or `-2`, `-3`... never overwrites) |
 | Esc, Ctrl+C | cancel |
 
-`bashpedia --export [QUERY] > FILE` prints the same list, oldest first. In scripts and cron use `~/.local/lib/bashpedia/bashpedia --export`.
+`bashpedia --export [QUERY] > FILE` prints the same list reversed, like `history`: newest (or best match) last. In scripts and cron use `~/.local/lib/bashpedia/bashpedia --export`.
 
 ## Settings
 
@@ -44,8 +45,8 @@ Put these in `~/.bashrc` **before** the `source ~/.local/lib/bashpedia/bashpedia
 
 - `BASHPEDIA_KEY='\C-xb'` opens Bashpedia with Ctrl+X B and leaves bash's own Ctrl+R alone. The value must start with `\C-` or `\e`.
 - Keeping Bashpedia on Ctrl+R but still want bash's search? `bind '"\C-x\C-s": reverse-search-history'`
-- `BASHPEDIA_HISTORY=0` turns off Bashpedia's own history; Ctrl+R then lists this terminal's bash history.
+- `BASHPEDIA_HISTORY=0` turns off Bashpedia's own history; Ctrl+R then lists this terminal's bash history (or the existing log, if that is empty). Logging needs bash 4.4 or newer; older bash works as this setting does.
 
 ## Privacy
 
-Bashpedia keeps every command bash records, with its time, in `~/.local/share/bashpedia/history.tsv` (mode 600), also after bash forgets it. Commands that bash skips (a leading space with `HISTCONTROL=ignorespace`, `HISTIGNORE`) are skipped too. Ctrl+D deletes from that file only, not from `~/.bash_history`; deleting the whole file makes the next terminal import `~/.bash_history` again.
+Bashpedia keeps every command bash records, with its time, in `$XDG_DATA_HOME/bashpedia/history.tsv` (default `~/.local/share/bashpedia/history.tsv`, mode 600), also after bash forgets it, and even if you turned off bash's history file: use `BASHPEDIA_HISTORY=0` for that. Commands that bash skips (a leading space with `HISTCONTROL=ignorespace`, `HISTIGNORE`) are skipped too. Ctrl+D deletes from that file only, not from `~/.bash_history`; deleting the whole file makes the next terminal import `~/.bash_history` again.

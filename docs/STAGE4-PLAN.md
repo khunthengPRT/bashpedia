@@ -99,6 +99,7 @@ No new crates. The epoch comes from `SystemTime` only inside `--import`'s temp n
 - Upgrade window: a terminal with the old `__bashpedia` that searches for the literal line `--export` inserts the export text (never runs it).
 - Speed at 100k+ lines: check 13 measures it. If it is slow, cap the ranked entries in stage 5.
 - Secrets: the log keeps what bash keeps, in plain text (0600) and for longer. Remedies: leading space, Ctrl+D, `BASHPEDIA_HISTORY=0`. Deleting `history.tsv` re-imports `~/.bash_history`, which can bring back Ctrl+D'd lines (README says so).
+- With `history -n` sharing in PROMPT_COMMAND, a command bash ignores (leading space, ignoredups) right after another terminal's line was loaded logs that line a second time. HISTCMD cannot tell the two apart (tried); accepted.
 - Disk grows by about 50 bytes per command, with no cap. The native job downloads rustup (network flakes fail CI, not the product).
 
 ## Implementation steps (each lands alone and stays green)
