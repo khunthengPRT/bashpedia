@@ -21,6 +21,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: sudo apt-get install -qy tmux && cat tests/ui.sh tests/distros.sh | bash -e
         if: ${{ !cancelled() }}
+      - run: bash tests/selftest.sh
+        if: ${{ !cancelled() }}
   native: # README's Ubuntu steps in a clean Ubuntu, without our Dockerfile
     runs-on: ubuntu-latest
     steps:
@@ -28,8 +30,8 @@ jobs:
       - run: bash tests/native.sh
   commands:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update -q && sudo apt-get install -qy openssh-server sshpass
+      - run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy openssh-server sshpass htop iperf3 ufw
       - run: bash tests/commands.sh
