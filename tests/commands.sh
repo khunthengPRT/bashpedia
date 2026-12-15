@@ -158,6 +158,63 @@ t 'git switch -c BRANCH' 'BRANCH=feat' '[ "$(git branch --show-current)" = feat 
 t 'git log --oneline --graph --all' '' 'has "^\* .*mine" second'
 echo more >> z; t 'git stash' '' '[ -z "$(git status --porcelain)" ] && git stash pop -q && grep -q more z'
 git checkout -q z; t 'git reset --soft HEAD~1' '' '[ "$(git log -1 --format=%s)" = second ] && [ "$(git diff --cached --name-only)" = z ]'
+git commit -qm mine; export GIT_EDITOR=true
+echo bad >> f; t 'git restore FILE' 'FILE=f' '[ -z "$(git status --porcelain)" ]'
+echo bp-needle >> f; git add f; t 'git diff --staged' '' 'has "^\+bp-needle"'
+t 'git restore --staged FILE' 'FILE=f' '[ "$(git status --porcelain)" = " M f" ]'
+git add f; t 'git commit --amend --no-edit' '' '[ "$(git log -1 --format=%s)" = mine ] && [ -z "$(git status --porcelain)" ] && git show HEAD | grep -q bp-needle'
+t "git commit --amend -m 'MESSAGE'" 'MESSAGE=renamed' '[ "$(git log -1 --format=%s)" = renamed ]'
+t 'git log -p FILE' 'FILE=f' 'has "^\+bp-needle" "^\+2"'
+t "git log -S 'TEXT' --oneline" 'TEXT=bp-needle' '[ "$(wc -l <<< "$out")" = 1 ] && has renamed'
+t "git log --author='NAME' --oneline" 'NAME=bp' 'has renamed second'
+seq 25 > nums; git add nums; git commit -qm nums
+t 'git blame -L 10,20 FILE' 'FILE=nums' '[ "$(wc -l <<< "$out")" = 11 ] && has " 10\) 10$" " 20\) 20$"'
+t 'git show COMMIT --stat' 'COMMIT=HEAD' 'has "nums \| 25"'
+git switch -q main; t 'git switch -' '' '[ "$(git branch --show-current)" = feat ]'
+t 'git branch -vv' '' 'has "main .*\[origin/main" "^\* feat"'
+git branch merged; t 'git branch -d BRANCH' 'BRANCH=merged' '! git rev-parse -q --verify merged'
+git push -q origin feat 2> /dev/null; t 'git push origin --delete BRANCH' 'BRANCH=feat' '! git -C ../r.git rev-parse -q --verify feat'
+git -C ../one push -q origin main:gone 2> /dev/null; git fetch -q; git -C ../one push -q origin --delete gone 2> /dev/null
+t 'git fetch --prune' '' '! git rev-parse -q --verify origin/gone'
+git switch -qc side main; echo c > cp; git add cp; git commit -qm picked; git switch -q feat
+t 'git cherry-pick COMMIT' 'COMMIT=side' '[ -f cp ] && [ "$(git log -1 --format=%s)" = picked ]'
+t 'git revert COMMIT' 'COMMIT=HEAD' '[ ! -e cp ] && git log -1 --format=%s | grep -q "^Revert \"picked\""'
+t 'git reflog' '' 'has "HEAD@\{1\}: cherry-pick: picked"'
+echo x >> f; git stash -q; t 'git stash list' '' 'has "^stash@\{0\}"'
+mkdir junk; touch junk/a u.tmp; t 'git clean -fd' '' '[ ! -e junk ] && [ ! -e u.tmp ] && [ -f f ]'
+
+dir grep; printf '# comment\nhello world\n\nHELLO again\nhelloworld\ntoken=s3cret\nphone 555-1234\nbye\na.b\naxb\n' > t; printf 'bye\nphone\n' > pats
+mkdir src node_modules; echo needle > src/a.txt; echo needle > src/b.md; echo nothing > src/none.txt; echo needle > node_modules/c.txt; printf 'needle\0' > src/bin.dat
+t "grep -rn 'PATTERN' DIR" 'PATTERN=needle DIR=src' 'has "src/a.txt:1:needle" "src/b.md:1:needle"'
+t "grep -i 'PATTERN' FILE" 'PATTERN=hello FILE=t' '[ "$(wc -l <<< "$out")" = 3 ]'
+t "grep -v 'PATTERN' FILE" 'PATTERN=hello FILE=t' 'has "^bye$" "^HELLO" && no "^hello"'
+t "grep -C 3 'PATTERN' FILE" 'PATTERN=phone FILE=t' '[ "$(wc -l <<< "$out")" = 7 ] && has ^HELLO ^a.b'
+t "grep -c 'PATTERN' FILE" 'PATTERN=hello FILE=t' '[ "$out" = 2 ]'
+t "grep -rl 'PATTERN' DIR" 'PATTERN=needle DIR=src' 'has src/a.txt src/b.md && no "none|:"'
+t "grep -w 'WORD' FILE" 'WORD=hello FILE=t' '[ "$out" = "hello world" ]'
+t "grep -E 'PATTERN1|PATTERN2' FILE" 'PATTERN1=bye PATTERN2=phone FILE=t' '[ "$(wc -l <<< "$out")" = 2 ]'
+t "grep -o 'PATTERN' FILE" 'PATTERN=world FILE=t' '[ "$(sort -u <<< "$out")" = world ] && [ "$(wc -l <<< "$out")" = 2 ]'
+t "grep -rn --include='*.EXT' 'PATTERN' DIR" 'EXT=md PATTERN=needle DIR=src' 'has src/b.md && no a.txt'
+t "grep -n 'PATTERN' FILE" 'PATTERN=bye FILE=t' '[ "$out" = 8:bye ]'
+t "grep -A 3 'PATTERN' FILE" 'PATTERN=HELLO FILE=t' '[ "$(wc -l <<< "$out")" = 4 ] && has ^phone'
+t "grep -B 3 'PATTERN' FILE" 'PATTERN=bye FILE=t' '[ "$(wc -l <<< "$out")" = 4 ] && has ^helloworld'
+t "grep -F 'TEXT' FILE" 'TEXT=a.b FILE=t' '[ "$out" = a.b ]'
+t "grep -x 'TEXT' FILE" 'TEXT=bye FILE=t' '[ "$out" = bye ]'
+t "grep -L 'PATTERN' FILE..." 'PATTERN=needle FILE...=src/*' '[ "$out" = src/none.txt ]'
+t "grep -m 1 'PATTERN' FILE" 'PATTERN=hello FILE=t' '[ "$out" = "hello world" ]'
+t "grep -q 'PATTERN' FILE && echo found" 'PATTERN=hello FILE=t' '[ "$out" = found ]'
+t "grep -s 'PATTERN' FILE..." 'PATTERN=needle FILE...={src/a.txt,missing}' '[ "$out" = src/a.txt:needle ]'
+t "grep -h 'PATTERN' FILE..." 'PATTERN=needle FILE...=src/*.txt' '[ "$out" = needle ]'
+t "grep -e 'PATTERN1' -e 'PATTERN2' FILE" 'PATTERN1=bye PATTERN2=phone FILE=t' '[ "$(wc -l <<< "$out")" = 2 ]'
+t 'grep -f PATTERNS_FILE FILE' 'PATTERNS_FILE=pats FILE=t' '[ "$(wc -l <<< "$out")" = 2 ]'
+t "grep -P '\\d{3}-\\d{4}' FILE" 'FILE=t' '[ "$out" = "phone 555-1234" ]'
+t "grep -oP '(?<=KEY=)\\S+' FILE" 'KEY=token FILE=t' '[ "$out" = s3cret ]'
+t "grep -rn --exclude-dir=node_modules 'PATTERN' DIR" 'PATTERN=needle DIR=.' 'has src/a.txt && no node_modules'
+t "grep -rI 'PATTERN' DIR" 'PATTERN=needle DIR=src' 'has src/a.txt && no bin.dat'
+t "grep -v '^#' FILE | grep -v '^\$'" 'FILE=t' 'has ^bye && no "^#" && no "^$"'
+t "grep -c '' FILE" 'FILE=t' '[ "$out" = 10 ]'
+t "grep -z 'PATTERN' FILE" 'PATTERN=world FILE=t' 'has "^# comment" bye'
+t "grep --color=always 'PATTERN' FILE | less -R" 'PATTERN=bye FILE=t' 'has "\[01;31m.*bye"'
 
 dir docker; docker pull -q nginx:alpine > /dev/null
 t 'docker run -d --name NAME -p HOST_PORT:CONTAINER_PORT IMAGE' 'NAME=bpweb HOST_PORT=8300 CONTAINER_PORT=80 IMAGE=nginx:alpine' 'curl -s --retry 5 --retry-all-errors localhost:8300 | grep -q nginx'
@@ -171,7 +228,7 @@ t 'docker ps -a' '' 'has "Exited.*bpweb"'
 printf 'services:\n  web:\n    image: nginx:alpine\n' > compose.yaml; T=60 t 'docker compose up -d' '' 'docker compose ps | grep -q Up'
 T=60 IN='y\n' t 'docker system prune' '' '! docker ps -a | grep -q bpweb && docker compose ps | grep -q Up'
 
-for tool in find ss systemctl journalctl tar ssh curl df du chmod git docker; do
+for tool in find ss systemctl journalctl tar ssh curl df du chmod git grep docker; do
   missed=$(awk -F'\t' -v t=$tool 'NF == 3 && $1 == t { print $2 }' "$HERE/../data/commands.tsv" | grep -vxFf <(printf %s "$TESTED"))
   [ -z "$missed" ] || { FAILED=1; echo "::error::never tested: $missed"; }
 done

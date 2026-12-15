@@ -15,7 +15,7 @@ No Rust on the host; everything runs in Docker.
 ## Rules
 
 - Keep code minimal: prefer deleting lines to adding them, and justify every new crate.
-- Commands are data, not code: they live in `data/commands.tsv`, 10 per tool.
+- Commands are data, not code: they live in `data/commands.tsv`, 10 per tool, 30 for git, ip, ufw, grep, htop, ps, apt and iperf3.
 - Selecting a command only inserts it on the prompt. Never execute it.
 - Run commands from the data file only inside a throwaway container or a GitHub runner, never on the host.
 

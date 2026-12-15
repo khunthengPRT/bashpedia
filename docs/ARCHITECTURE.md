@@ -1,4 +1,4 @@
-# Bashpedia: architecture (stage 3)
+# Bashpedia: architecture (stage 3, dictionary of 25 tools)
 
 ## Diagram
 
@@ -22,41 +22,41 @@ flowchart TD
 
 | File | Job | Max lines |
 |---|---|---|
-| `src/main.rs` | Load, rank, highlight, fill, UI, save, unit tests (~110 lines of tests) | 380 |
-| `data/commands.tsv` | 24 tools: 24 syntax rows + 240 commands | 264 |
+| `src/main.rs` | Load, rank, highlight, fill, UI, save, unit tests; **only test edits** for the bigger dictionary | 380 |
+| `data/commands.tsv` | **25 tools: 25 syntax rows + 410 commands** (30 each for git, ip, ufw, grep, htop, ps, apt, iperf3; 10 for the other 17) | 435 |
 | `bashpedia.bash`, `install.sh` | Define `bashpedia` + bind Ctrl+R (emacs, vi-insert, vi-command); install for the current user | 12 each |
-| `Dockerfile` | `build` (cargo test + static musl binary), `dist` (3 files), Debian runtime that runs `install.sh` | 20 |
-| `Cargo.toml`, `Cargo.lock` | One dependency: `crossterm` 0.29 | 10 (toml) |
-| `.github/workflows/build.yml` | Job `build`: image, smoke, dist artifact, bookmarks, distros, **search**; job `commands` | 30 |
-| `tests/ui.sh` | tmux helpers `open keys fail sees check`, plus new `styled` (grep -E on `capture-pane -ept`) | 10 |
-| `tests/search.sh` (new) | Stage 3 in the image: highlight, ranking by use, placeholder filling | 40 |
-| `tests/smoke.sh`, `bookmarks.sh`, `distros.sh`, `commands.sh`, `server.py` | Basics; odd bookmark files; 4 releases; data commands run for real (CI only) | as now |
+| `Dockerfile`, `Cargo.toml` | `build` (cargo test + static musl), `dist` (3 files), Debian runtime; one dependency `crossterm` 0.29 | 20 / 10 |
+| `.github/workflows/build.yml` | Job `build`: image, smoke, dist artifact, bookmarks, distros, search; job `commands` (unchanged) | 30 |
+| `tests/commands.sh` | Data commands run for real (CI only); **+20 git and +30 grep tests**, `grep` joins the coverage loop | +55 |
+| `tests/ui.sh`, `search.sh`, `smoke.sh`, `bookmarks.sh`, `distros.sh`, `server.py` | tmux helpers; stage 3 search; basics; odd bookmark files; 4 releases | as now |
+| `CLAUDE.md`, `README.md` | Rule "10 per tool, 30 for git, ip, ufw, grep, htop, ps, apt, iperf3"; "240" becomes "410" | 1 line each |
 
 All files use LF; `target/` and `dist/` are git-ignored. No Docker on the host: every check runs on GitHub Actions.
 
 ## Data format
 
-`data/commands.tsv`: tab-separated, no header. Per tool: one 2-column syntax row, then ten rows of `tool`, `command`, `description`, most useful first.
+`data/commands.tsv`: tab-separated, no header. Per tool: one 2-column syntax row, then 10 rows (30 for the 8 big tools) of `tool`, `command`, `description`, most useful first. The 7 grown tools keep their first 10 rows unchanged and in place; the 20 new rows follow them. `apt` is a new block right after `ps`.
 
 ```
-grep	grep [OPTION]... PATTERN [FILE]...
-grep	grep -rn 'PATTERN' DIR	Search a directory recursively, with line numbers
+apt	apt [OPTION]... COMMAND [PACKAGE]...
+apt	sudo apt install PACKAGE	Install a package
 ```
 
-Placeholders are UPPERCASE words, never `<file>` (bash reads that as a redirect). Prefix `sudo` where needed. Write for Debian.
-**Placeholder rule** (command column of built-ins only): a maximal run of `A-Z 0-9 _` that starts with `A-Z`, is at least 2 chars, does not follow `-` (`curl -LO`), and is not in `const LITERALS = [NR, NF, END, HEAD, MEM, CPU, PERCENT_MEM, PERCENT_CPU]`. So `USER@HOST` gives `USER`,`HOST`; `HOST_PORT:CONTAINER_PORT`, `'*.EXT'`, `PID1,PID2`, `IP/24`, `ARCHIVE.tar.gz` work; `-C`, `Content-Type`, `$1`, `HEAD~1`, `%MEM`, `100M`, `http_code`, `'%s'`, `sudo` are literal. Syntax rows (`ARG`, `OPTION`) are never inserted, so never filled.
+Placeholders are UPPERCASE words, never `<file>` (bash reads that as a redirect). Prefix `sudo` where needed (apt install/remove/update, ufw, ip changes). Write for Debian.
+**Placeholder rule** (command column of built-ins only): a maximal run of `A-Z 0-9 _` that starts with `A-Z`, is at least 2 chars, does not follow `-` (`curl -LO`), and is not in `const LITERALS = [NR, NF, END, HEAD, MEM, CPU, PERCENT_MEM, PERCENT_CPU]`. So `USER@HOST` gives `USER`,`HOST`; `HOST_PORT:CONTAINER_PORT`, `'*.EXT'`, `PID1,PID2`, `IP/24`, `ARCHIVE.tar.gz` work; `-C`, `Content-Type`, `$1`, `HEAD~1`, `HEAD@{1}`, `%MEM`, `100M`, `-f M`, `http_code`, `'%s'`, `sudo` are literal. Syntax rows are never filled.
+**New rows add no literals**: never write an uppercase run that is not a placeholder. Avoid `ORIG_HEAD`, `FETCH_HEAD` (use `HEAD@{1}`, `@{u}`), htop sort keys other than `PERCENT_MEM`/`PERCENT_CPU` (`M_RESIDENT`, `TIME`, `STATE`, `PID`), mixed case like `OpenSSH` (gives `SSH`; use `22/tcp`), and uppercase regex text like `'ERROR|WARN'`. New placeholder names (e.g. `PACKAGE`, `COMMIT`, `TAG`, `REMOTE`) are added to the pinned list in the unit test.
 
 `$XDG_DATA_HOME/bashpedia/bookmarks.tsv` (unset or empty: `~/.local/share`): `command`, optional tab + `description`, e.g. `make test<TAB>Run the project's tests`. Every nonblank line is a command.
 
 ## Behavior
 
-**Install**: the `dist` target writes `bashpedia`, `bashpedia.bash`, `install.sh` (CI uploads them as artifact `bashpedia-linux`). `sh install.sh` (no sudo) `cd`s to its folder, `install -m 755/644` into `~/.local/lib/bashpedia/`, appends `source ~/.local/lib/bashpedia/bashpedia.bash` to `~/.bashrc` unless present (`grep -qxF`, leading newline). `bashpedia.bash` returns 0 if `$-` lacks `i`; `bashpedia()` runs the binary beside the file; `__bashpedia` pipes `HISTTIMEFORMAT= history` in, sets `READLINE_LINE` and `READLINE_POINT=999999999`, returns 0 on cancel.
+**Install**: the `dist` target writes `bashpedia`, `bashpedia.bash`, `install.sh` (CI artifact `bashpedia-linux`). `sh install.sh` (no sudo) `cd`s to its folder, `install -m 755/644` into `~/.local/lib/bashpedia/`, appends `source ~/.local/lib/bashpedia/bashpedia.bash` to `~/.bashrc` unless present (`grep -qxF`, leading newline). `bashpedia.bash` returns 0 if `$-` lacks `i`; `bashpedia()` runs the binary beside the file; `__bashpedia` pipes `HISTTIMEFORMAT= history` in, sets `READLINE_LINE` and `READLINE_POINT=999999999`, returns 0 on cancel.
 
-**History**: newest first; a line starting with the next expected number is a new entry, else it continues the previous one; invalid UTF-8 replaced; skipped if stdin is a terminal. **New**: count each command before de-duplicating into `Entry.uses: u32`.
+**History**: newest first; a line starting with the next expected number is a new entry, else it continues the previous one; invalid UTF-8 replaced; skipped if stdin is a terminal. Each command is counted before de-duplicating into `Entry.uses: u32`.
 
-**Entries**: history, then saved (replacing the same `cmd` in history and **keeping its `uses`**), then built-ins. A built-in's `uses` = `uses` of the entry with identical `cmd` (exact text only).
+**Entries**: history, then saved (replacing the same `cmd` in history and keeping its `uses`), then built-ins in file order. A built-in's `uses` = `uses` of the entry with identical `cmd` (exact text only).
 
-**Ranking**: split the query on whitespace; lowercase **per char** (first char of `char::to_lowercase`) so lowered text has the same char count as the original. Every term must match; scores are summed. Sort key, descending, stable: `(score, (uses + 1).ilog2())`; the second part is 0 for an empty query, which stays pure newest first. Buckets: never run 0, 1-2 runs 1, 3-6 runs 2, 7-14 runs 3. A higher score always wins, so frequency only reorders equal scores, and recency decides within a bucket.
+**Ranking**: split the query on whitespace; lowercase per char (first char of `char::to_lowercase`) so lowered text has the same char count. Every term must match; scores are summed. Sort key, descending, stable: `(score, (uses + 1).ilog2())`; the second part is 0 for an empty query, which stays pure newest first. Buckets: never run 0, 1-2 runs 1, 3-6 runs 2, 7-14 runs 3. A higher score always wins; recency (then file order) decides within a bucket.
 
 | Term | Score | Highlighted chars |
 |---|---|---|
@@ -67,40 +67,33 @@ Placeholders are UPPERCASE words, never `<file>` (bash reads that as a redirect)
 
 `score` returns the score and the char indices (description indices offset by the command's char count); `rank` keeps the union per entry.
 
-**Screen**: row 1 `> query`; rows `* ` built-in, `+ ` saved, `  ` history, command padded to 46, then `# description` in dark cyan; selected row reversed. Rows are built char by char and clipped to the width by chars; matched chars get `Underlined` then `NoUnderline` (never a full reset), so they read on both reversed and normal rows. Last row (height > 2), yellow: after Ctrl+S `Saved`, `Removed` or `Cannot save: REASON`; else `Syntax: ...` of the selected command's first known tool; else `Enter insert, Ctrl+S save/remove, Esc cancel`. Control characters display as spaces but insert unchanged.
+**Screen**: row 1 `> query`; rows `* ` built-in, `+ ` saved, `  ` history, command padded to 46, then `# description` in dark cyan; selected row reversed. Rows are built char by char and clipped to the width by chars; matched chars get `Underlined` then `NoUnderline` (never a full reset). Last row (height > 2), yellow: after Ctrl+S `Saved`, `Removed` or `Cannot save: REASON`; else `Syntax: ...` of the selected command's first known tool; else `Enter insert, Ctrl+S save/remove, Esc cancel`. Control characters display as spaces but insert unchanged.
 
-**Fill** (built-ins only; history and saved insert as-is): Enter/Tab on a built-in with placeholders opens fill for its distinct placeholder names, in order of first appearance. The same `draw` is reused: row 1 `NAME> value`; one row = the command with earlier values substituted, reversed, every occurrence of the current name underlined; last row `Fill NAME (i/n): Enter next, empty keeps it, Esc back`.
+**Fill** (built-ins only): Enter/Tab on a built-in with placeholders opens fill for its distinct names, in order of first appearance. Row 1 `NAME> value`; one row = the command with earlier values substituted, reversed, the current name underlined; last row `Fill NAME (i/n): Enter next, empty keeps it, Esc back`.
 - Typing, paste, Backspace and Ctrl+U edit the value. Enter/Tab accepts it; empty keeps `NAME` as text. After the last, print the result and exit 0.
-- Esc: back to the previous placeholder with its value restored for editing; on the first, back to the list with query and selection unchanged. Ctrl+C/G cancel everything (exit 1). Up/Down/Ctrl+S do nothing.
-- Substitution walks the placeholder runs, never `str::replace` (`HOST` must not hit `JUMP_HOST`). Values are inserted verbatim and never executed: `my file` for `FILE` becomes two words; quoting is the user's job.
+- Esc: back to the previous placeholder with its value restored; on the first, back to the list with query and selection unchanged. Ctrl+C/G cancel everything (exit 1). Up/Down/Ctrl+S do nothing.
+- Substitution walks the placeholder runs, never `str::replace` (`HOST` must not hit `JUMP_HOST`). Values are inserted verbatim and never executed; quoting is the user's job.
 
-**Ctrl+S**: saves the selected history command or removes a saved one; refuses built-ins and commands with control characters; rereads the file, drops lines with that command, appends if saving, creates the folder, writes in place (new file 0600); `saved` flips only on success; invalid UTF-8 refuses to write. The list does not reorder until the query changes. **Other keys**: text and paste edit; Backspace; Ctrl+U clears; Up/Down, Ctrl+P/N move; Ctrl+R down; Enter/Tab select; Esc, Ctrl+C/G cancel.
+**Ctrl+S**: saves the selected history command or removes a saved one; refuses built-ins and commands with control characters; rereads the file, drops lines with that command, appends if saving, creates the folder, writes in place (new file 0600); invalid UTF-8 refuses to write. The list does not reorder until the query changes. **Other keys**: text and paste edit; Backspace; Ctrl+U clears; Up/Down, Ctrl+P/N move; Ctrl+R down; Enter/Tab select; Esc, Ctrl+C/G cancel.
 
 ## Decisions
 
-- **Score first, then use bucket**: a frequent command never buries a better match; rejected adding uses into the score (unpredictable).
-- **`ilog2` buckets, not raw counts**: one fresh command is not buried by one run twice long ago; rejected decay or timestamps (`HISTTIMEFORMAT=` is empty).
-- **Empty query stays newest first**: Ctrl+R muscle memory and the existing tests; rejected most-used first.
-- **Built-ins gain from exact text only**: free lookup; rejected matching filled templates (a wildcard matcher, and the filled command already ranks as history).
-- **Underline for matches**: readable on reversed and normal rows in any palette; rejected colors (vanish when reversed).
-- **Fill inside the UI**: shows every placeholder, fills repeats once; rejected placing the cursor (bash cannot select a word, only one placeholder).
-- **Fill built-ins only**: history has `export PATH=...`, `echo $HOME`; rejected filling every entry.
-- **Deny list of 8 words + a unit test pinning all placeholder names**: new data cannot silently add a literal; rejected `$`/`%` context rules (more code, still misses `NR`, `END`).
-- **Kept**: static musl from `rust:alpine`; separate `install.sh`; program in `lib`, bookmarks in `share`; Ctrl+S; reread then write in place; `crossterm` only; Drop guard restores the terminal; Debian runtime.
-- **Not in stage 3**: other shells, config files, AI, ARM builds, description prompt.
+- **Score first, then `ilog2` use bucket; empty query newest first**: frequency never buries a better match; rejected adding uses into the score, timestamps, most-used first.
+- **Underline for matches, fill inside the UI, built-ins only**: readable in any palette, fills repeats once; rejected colors, cursor placement, filling history.
+- **Deny list of 8 words + pinned placeholder names**: new data cannot silently add a literal; rejected `$`/`%` context rules.
+- **Grow the data, not the code**: 30 rows is one file edit plus test edits; rejected a per-tool count column or a second "tips" file (format change, loader code).
+- **Avoid uppercase literals in new rows rather than extend `LITERALS`**: zero code change; rejected adding `ORIG_HEAD`, `M_RESIDENT` etc. (list grows with every tip).
+- **Append new rows after the old 10**: earlier rows win ties, so existing ranking and search tests keep their first hit; rejected re-sorting whole tools.
+- **Run git and grep tests only**: git is already in the loop, grep is cheap and deterministic; rejected ip/ufw/apt (slow, system-changing), iperf3 (needs a server, timing-dependent) and ps/htop (output varies, htop is interactive).
+- **Not in this stage**: other shells, config files, AI, ARM builds, description prompt.
 
 ## Acceptance checks
 
 File in brackets; all run on GitHub Actions. `unit` = `cargo test` in the Dockerfile `build` stage.
-1. [unit] Stage 2 tests still pass (24 tools x 10 unique commands; `GREP`, `docker ps`, `dkr`, `zombie`, `qqqq` ranking; history parsing; save/remove with mode 0600 and refusals).
-2. [unit] Highlight: `dkr` on `docker ps -a` gives `[0, 3, 5]`; `zombie` gives only description indices; history `echo Ärger` with query `ä` gives `[5]` (char, not byte, index).
-3. [unit] Uses: history oldest-to-newest `a x`,`a x`,`a x`,`a y` gives `a x` 3 uses; query `a` ranks `a x` first, empty query `a y` first; `echo xbeta` x5 plus `echo beta` x1, query `beta`: `echo beta` first.
-4. [unit] Placeholders: sorted distinct names over all built-ins equal a fixed list in the test; `awk 'NR>=10 && NR<=20' FILE` -> `[FILE]`; `top -o %MEM` and `git reset --soft HEAD~1` -> `[]`; filling `ssh -J USER@JUMP_HOST USER@HOST` with `bob`, `gw`, empty gives `ssh -J bob@gw bob@HOST`.
-5. [search.sh] Run `echo xbeta` 3 times, then `echo beta`, `clear`; Ctrl+R `beta`: row 2 is `  echo beta`. Ctrl+U, `xbe`: row 2 `  echo xbeta`. Run `df -hl` twice; query `df`: row 2 is `* df -hl`.
-6. [search.sh] Empty query: row 2 is the latest command and `styled` finds no underline. Query `dkr`: row 2 matches `\e\[([0-9]*;)*4[;m]` and a reverse SGR.
-7. [search.sh] History `echo` + 60 x `Ä`; window 20x6; query `ä`: row 2 is exactly 20 chars, `  echo ÄÄÄ...`; nothing wraps to row 3.
-8. [search.sh] Ctrl+R `ssh -J`, Enter: sees `USER> ` and `Fill USER (1/3)`. Type `bob`, Enter, type `gw`, Esc: sees `USER> bob`. Enter, Enter (keeps `gw`), Enter (empty): line shows `ssh -J bob@gw bob@HOST`; nothing ran.
-9. [search.sh] `chmod +x`, Enter, `my file`, Enter: line is `chmod +x my file`. `END {print NR}`, Enter: sees `Fill FILE (1/1)`. `HEAD~1`, `%MEM` and history `echo HELLO WORLD` insert at once. Esc on the first placeholder shows the list, query kept; Ctrl+C in fill leaves the line unchanged; `stty -a` identical before and after a fill.
-10. [smoke.sh, bookmarks.sh] Stage 2 checks still pass: insert without running, Ctrl+S save/remove, odd files, two UIs, read-only file, 5x1 window, saved `make` rows above history.
-11. [distros.sh] Installs on ubuntu 18.04/24.04, debian 10/13 as non-root, also after `set -o vi`. Update: `grep -rn` now needs Enter 3 times (fill, keep `PATTERN`, keep `DIR`) before `grep -rn 'PATTERN' DIR` appears.
-12. [commands.sh, job `commands`] Every find, ss, systemctl, journalctl, tar, ssh, curl, df, du, chmod, git and docker command runs as described.
+1. [unit] `every_tool_has_one_syntax_row_and_10_or_30_commands`: 25 syntax rows; git, ip, ufw, grep, htop, ps, apt, iperf3 have exactly 30 commands, every other tool exactly 10; 410 commands; no duplicate command text.
+2. [unit] Unchanged and passing: ranking (`GREP` top 10 all grep, `docker ps` -> `docker ps -a`, `dkr` docker, `zombie` ps, `qqqq` empty), highlight (`dkr` -> `[0, 3, 5]`, `zombie` description only, `ä` -> `[5]`), use counts (`a x`/`a y`, `beta` over `xbeta`).
+3. [unit] Placeholders: sorted distinct names over all 410 built-ins equal the pinned list (updated with the new names only); `awk 'NR>=10 && NR<=20' FILE` -> `[FILE]`; `top -o %MEM`, `git reset --soft HEAD~1` -> `[]`; `ssh -J USER@JUMP_HOST USER@HOST` with `bob`, `gw`, empty gives `ssh -J bob@gw bob@HOST`.
+4. [data] `awk -F'\t' 'NF==3{n[$1]++} END{for(t in n) print t, n[t]}'` prints 8 tools with 30 and 17 with 10; `wc -l` is 435; `git diff` shows only added lines inside the 7 grown tools; every new apt install/remove/update/upgrade/purge/autoremove, ufw and ip-changing row starts with `sudo`; no `<`/`>` placeholders.
+5. [search.sh] Stage 3 checks still pass unchanged: use ranking (`beta`, `df`), no underline on empty query, `dkr` underlined, 20x6 window clip, `ssh -J` fill, `chmod +x` with `my file`, `END {print NR}` fills only `FILE`, `HEAD~1` and `%MEM` insert at once.
+6. [smoke.sh, bookmarks.sh, distros.sh] Stage 2 checks still pass; `grep -rn` still needs Enter 3 times before `grep -rn 'PATTERN' DIR` appears.
+7. [commands.sh, job `commands`] Every find, ss, systemctl, journalctl, tar, ssh, curl, df, du, chmod, git, **grep** and docker command runs as described; the loop reports none `never tested`.
