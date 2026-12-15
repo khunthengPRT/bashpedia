@@ -1,7 +1,7 @@
 # Acceptance checks for selftest.sh (docs/ARCHITECTURE.md). CI only: needs Docker, runs host mode on the runner. Run after dist/ is built.
 [ "$CI" = true ] || { echo 'Refusing to run outside CI'; exit 1; }
 FAILED=0; W=$(mktemp -d); R=$W/bashpedia-selftest.txt; export HOME=$W; T=$'\t'
-ok() { if eval "$2"; then echo "ok: $1"; else FAILED=1; echo "::error::$1 | $2"; head -c 3000 "$R"; fi; }
+ok() { if eval "$2"; then echo "ok: $1"; else FAILED=1; echo "::error::$1 | $2"; grep -v ^SKIP "$R" | head -c 3000; fi; }
 plant() { mkdir -p $W/p; cp dist/* $W/p; printf "$1" > $W/p/commands.tsv; bash $W/p/selftest.sh "$2" < /dev/null 2> /dev/null; rc=$?; }
 ok 'dist has 5 files' '[ "$(ls dist | tr "\n" " ")" = "bashpedia bashpedia.bash commands.tsv install.sh selftest.sh " ] && cmp dist/commands.tsv data/commands.tsv'
 ok '--inside refuses outside a container' '[ "$(bash dist/selftest.sh --inside)" = "Refusing: not inside a container" ]'

@@ -11,7 +11,7 @@ declare -A FX=([ARCHIVE]=a [BRANCH]=bp [COMMAND]=true [COMMIT]=HEAD [CONTAINER]=
   [NETWORK]=10.98.0.0 [NEW_PATH]=h.txt [NUMBER]=1 [OLD_PATH]=f.txt [PACKAGE]=hello [PATTERNS_FILE]=pats [PID]=1 [PID1]=1 [PID2]=1
   [PROFILE]=OpenSSH [SERVICE]=ssh [TOKEN]=abc [TYPE]=ext4 [URL]=http://127.0.0.1:9/ [USER]=root [VALUE]=x [VERSION]=1.0)
 rows() { awk -F'\t' 'NF == 3' "$TSV"; }
-line() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$(grep -m1 . <<< "$4" | cut -c1-200)"; }
+line() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$(grep -v '^WARNING: apt does not' <<< "$4" | grep -m1 . | cut -c1-200)"; }
 fill() { # placeholders as in the app: a run of A-Z 0-9 _ that starts with A-Z, 2+ chars, not after -, not a literal
   local c=$1 out= p r
   while [[ $c =~ ^([^A-Z0-9_]*)([A-Z0-9_]+)(.*)$ ]]; do
@@ -23,7 +23,7 @@ fill() { # placeholders as in the app: a run of A-Z 0-9 _ that starts with A-Z, 
   echo "$out$c"
 }
 inside() { # in the container, as root: run every command against fresh fixtures
-  mkdir -p /fx/d && cd /fx && printf 'hello world\nbye\n' | tee f.txt f.txt... d/f.txt > g.txt && echo hello > pats && echo k > key
+  echo "127.0.0.1 $(hostname)" >> /etc/hosts; export TERM=xterm LINES=40 COLUMNS=120; mkdir -p /fx/d && cd /fx && printf 'hello world\nbye\n' | tee f.txt f.txt... d/f.txt > g.txt && echo hello > pats && echo k > key
   tar -czf a.tar.gz d; cp a.tar.gz a; tar -cf a.tar d; tar -cJf a.tar.xz d 2> /dev/null
   git config --global user.name bp; git config --global user.email bp@example.com; git init -q . && git checkout -q -b main && git add -A && git commit -qm init
   local n=0 tool cmd desc out rc
@@ -31,7 +31,7 @@ inside() { # in the container, as root: run every command against fresh fixtures
     echo "$((++n))/$TOTAL $cmd" >&2
     command -v "$tool" > /dev/null || { [ "$tool" = "$gone" ] || line MISSING "$tool" "$(rows | grep -c "^$tool$TAB") commands" ""; gone=$tool; continue; }
     out=$(fill "$cmd") || { line SKIP "$tool" "$cmd" "$out"; continue; }
-    rm -rf /w; cp -a /fx /w; cd /w; out=$(timeout -k 2 10 bash -c "$out" < /dev/null 2>&1); rc=$?
+    [ "$tool" != htop ] || out="script -qec $(printf %q "$out") /dev/null"; rm -rf /w; cp -a /fx /w; cd /w; out=$(timeout -k 2 10 bash -c "$out" < /dev/null 2>&1); rc=$?
     if [ $rc = 0 ] || [ $rc = 124 ] || [ $rc = 137 ] || { [ $rc = 1 ] && [ -z "$out" ]; }; then :
     elif grep -qE -- "$FAILRE" <<< "$out"; then line FAIL "$tool" "$cmd" "$out"
     else line SKIP "$tool" "$cmd" "$out"; fi
@@ -73,7 +73,7 @@ case $1 in
     command -v docker > /dev/null && [[ $IMAGE =~ ^(debian|ubuntu) ]] || { echo "Needs Docker and a debian or ubuntu image; or run: bash $0 --host"; exit 2; }
     echo "# bashpedia selftest $(date '+%F %R') mode=container image=$IMAGE" > "$REPORT"; trap 'docker rm -f $C > /dev/null 2>&1' EXIT INT TERM
     docker run -d --rm --name $C -v "$DIR:/bp:ro" "$IMAGE" sleep 7200 > /dev/null || exit 2
-    docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli systemd; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
+    docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop less gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli systemd; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
     docker network disconnect bridge $C; docker exec $C bash /bp/selftest.sh --inside >> "$REPORT" & wait $!;;
 esac
 awk -F'\t' -v total="$TOTAL" '$1 == "FAIL" { f++ } $1 == "SKIP" { s++ } $1 == "MISSING" { m += $3 }
