@@ -28,8 +28,8 @@ jobs:
       - run: bash tests/native.sh
   commands:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update -q && sudo apt-get install -qy openssh-server sshpass
+      - run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy openssh-server sshpass htop iperf3 ufw
       - run: bash tests/commands.sh
