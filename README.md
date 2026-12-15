@@ -1,6 +1,6 @@
 # Bashpedia
 
-Ctrl+R for bash: fuzzy-search your history from every terminal, your saved commands, and a built-in dictionary of 240 common Linux commands with their syntax. Selecting a command puts it on the prompt; it never runs it.
+Ctrl+R for bash: fuzzy-search your history from every terminal, your saved commands, and a built-in dictionary of 410 common Linux commands with their syntax. Selecting a command puts it on the prompt; it never runs it.
 
 ## Build on Ubuntu
 

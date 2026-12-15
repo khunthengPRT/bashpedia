@@ -158,6 +158,30 @@ t 'git switch -c BRANCH' 'BRANCH=feat' '[ "$(git branch --show-current)" = feat 
 t 'git log --oneline --graph --all' '' 'has "^\* .*mine" second'
 echo more >> z; t 'git stash' '' '[ -z "$(git status --porcelain)" ] && git stash pop -q && grep -q more z'
 git checkout -q z; t 'git reset --soft HEAD~1' '' '[ "$(git log -1 --format=%s)" = second ] && [ "$(git diff --cached --name-only)" = z ]'
+git commit -qm mine; export GIT_EDITOR=true
+echo bad >> f; t 'git restore FILE' 'FILE=f' '[ -z "$(git status --porcelain)" ]'
+echo bp-needle >> f; git add f; t 'git diff --staged' '' 'has "^\+bp-needle"'
+t 'git restore --staged FILE' 'FILE=f' '[ "$(git status --porcelain)" = " M f" ]'
+git add f; t 'git commit --amend --no-edit' '' '[ "$(git log -1 --format=%s)" = mine ] && [ -z "$(git status --porcelain)" ] && git show HEAD | grep -q bp-needle'
+t "git commit --amend -m 'MESSAGE'" 'MESSAGE=renamed' '[ "$(git log -1 --format=%s)" = renamed ]'
+t 'git log -p FILE' 'FILE=f' 'has "^\+bp-needle" "^\+2"'
+t "git log -S 'TEXT' --oneline" 'TEXT=bp-needle' '[ "$(wc -l <<< "$out")" = 1 ] && has renamed'
+t "git log --author='NAME' --oneline" 'NAME=bp' 'has renamed second'
+seq 25 > nums; git add nums; git commit -qm nums
+t 'git blame -L 10,20 FILE' 'FILE=nums' '[ "$(wc -l <<< "$out")" = 11 ] && has " 10\) 10$" " 20\) 20$"'
+t 'git show COMMIT --stat' 'COMMIT=HEAD' 'has "nums \| 25"'
+git switch -q main; t 'git switch -' '' '[ "$(git branch --show-current)" = feat ]'
+t 'git branch -vv' '' 'has "main .*\[origin/main" "^\* feat"'
+git branch merged main; t 'git branch -d BRANCH' 'BRANCH=merged' '! git rev-parse -q --verify merged'
+git push -q origin feat 2> /dev/null; t 'git push origin --delete BRANCH' 'BRANCH=feat' '! git -C ../r.git rev-parse -q --verify feat'
+git -C ../one push -q origin main:gone 2> /dev/null; git fetch -q; git -C ../one push -q origin --delete gone 2> /dev/null
+t 'git fetch --prune' '' '! git rev-parse -q --verify origin/gone'
+git switch -qc side main; echo c > cp; git add cp; git commit -qm picked; git switch -q feat
+t 'git cherry-pick COMMIT' 'COMMIT=side' '[ -f cp ] && [ "$(git log -1 --format=%s)" = picked ]'
+t 'git revert COMMIT' 'COMMIT=HEAD' '[ ! -e cp ] && git log -1 --format=%s | grep -q "^Revert \"picked\""'
+t 'git reflog' '' 'has "HEAD@\{1\}: cherry-pick: picked"'
+echo x >> f; git stash -q; t 'git stash list' '' 'has "^stash@\{0\}"'
+mkdir junk; touch junk/a u.tmp; t 'git clean -fd' '' '[ ! -e junk ] && [ ! -e u.tmp ] && [ -f f ]'
 
 dir docker; docker pull -q nginx:alpine > /dev/null
 t 'docker run -d --name NAME -p HOST_PORT:CONTAINER_PORT IMAGE' 'NAME=bpweb HOST_PORT=8300 CONTAINER_PORT=80 IMAGE=nginx:alpine' 'curl -s --retry 5 --retry-all-errors localhost:8300 | grep -q nginx'

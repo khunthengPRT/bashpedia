@@ -384,10 +384,13 @@ mod tests {
     fn cmds(hits: Vec<(&Entry, Vec<usize>)>) -> Vec<&str> { hits.into_iter().map(|h| h.0.cmd.as_str()).collect() }
 
     #[test]
-    fn every_tool_has_one_syntax_row_and_ten_commands() {
+    fn every_tool_has_one_syntax_row_and_ten_or_thirty_commands() {
         let (syntax, cmds) = bookmarks();
-        assert_eq!(cmds.len(), syntax.len() * 10);
-        for s in &syntax { assert_eq!(cmds.iter().filter(|c| c.tool == s.tool).count(), 10, "{}", s.tool); }
+        for s in &syntax {
+            let n = if ["git", "ip", "ufw", "grep", "htop", "ps", "apt", "iperf3"].contains(&s.tool.as_str()) { 30 } else { 10 };
+            assert_eq!(cmds.iter().filter(|c| c.tool == s.tool).count(), n, "{}", s.tool);
+        }
+        assert_eq!(cmds.len(), syntax.len() * 10 + 8 * 20);
         assert_eq!(cmds.iter().map(|c| &c.cmd).collect::<HashSet<_>>().len(), cmds.len());
     }
 
@@ -426,10 +429,11 @@ mod tests {
         let mut names: Vec<_> = cmds.iter().flat_map(|e| placeholders(&e.cmd).into_iter().map(|(i, j)| e.cmd[i..j].to_string())).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "CONTAINER", "CONTAINER_PORT", "DIR", "END_PATTERN", "EXT", "FILE", "FILE1",
-            "FILE2", "GATEWAY", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEY_FILE", "LOCAL_PORT", "MAC", "MESSAGE",
-            "NAME", "NEW", "NEW_PATH", "NUMBER", "OLD", "OLD_PATH", "PATTERN", "PATTERN1", "PATTERN2", "PID", "PID1", "PID2", "PORT",
-            "REMOTE_PORT", "SERVICE", "START_PATTERN", "TEXT", "TOKEN", "TYPE", "URL", "USER", "VALUE", "WORD"]);
+        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "COMMIT", "CONTAINER", "CONTAINER_PORT", "DIR", "END_PATTERN", "EXT", "FILE",
+            "FILE1", "FILE2", "GATEWAY", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEYWORD", "KEY_FILE", "LOCAL_PORT",
+            "MAC", "MESSAGE", "NAME", "NETWORK", "NEW", "NEW_PATH", "NUMBER", "OLD", "OLD_PATH", "PACKAGE", "PATTERN", "PATTERN1", "PATTERN2",
+            "PATTERNS_FILE", "PID", "PID1", "PID2", "PORT", "PROFILE", "REMOTE_PORT", "SERVICE", "START_PATTERN", "TEXT", "TOKEN", "TYPE",
+            "URL", "USER", "VALUE", "VERSION", "WORD"]);
         let names = |cmd: &str| placeholders(cmd).into_iter().map(|(i, j)| cmd[i..j].to_string()).collect::<Vec<_>>();
         assert_eq!(names("awk 'NR>=10 && NR<=20' FILE"), ["FILE"]);
         assert!(names("top -o %MEM").is_empty() && names("git reset --soft HEAD~1").is_empty() && names("curl -LO URL") == ["URL"]);
