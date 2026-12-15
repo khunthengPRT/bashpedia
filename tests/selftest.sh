@@ -18,7 +18,7 @@ ok 'bad commands FAIL in a container' '[ $rc = 1 ] && [ "$(grep -c ^FAIL $R)" = 
 plant "git${T}git [OPTION]...\ngit${T}git status${T}x\ngit${T}git switch -c BRANCH${T}x\ngit${T}git restore FILE${T}x\n" ubuntu:18.04
 ok 'ubuntu:18.04 git rejects switch and restore' '[ "$(grep -c "^FAIL.*is not a git command" $R)" = 2 ] && tail -1 $R | grep -q "^# OK 1 FAIL 2"'
 timeout 90 bash dist/selftest.sh debian:13 < /dev/null 2> /dev/null; sleep 2
-ok 'a killed run leaves a report and no container' 'head -1 $R | grep -q "^# bashpedia selftest" && [ -z "$(docker ps -aq --filter name=bashpedia-selftest)" ]'
+ok 'a killed run leaves a report and no container' 'head -1 $R | grep -q "^# bashpedia selftest" && tail -1 $R | grep -q "^# STOPPED" && [ -z "$(docker ps -aq --filter name=bashpedia-selftest)" ]'
 
 mkdir $W/stub; for t in $(cut -f1 data/commands.tsv | sort -u | grep -vxE "grep|awk|sed") sudo; do r=$(command -v $t) || continue # stubs that log anything but help and version
   printf '#!/bin/bash\ncase "$#:$*" in 1:--help|1:--version|1:-V|2:*" -h"|2:*" --help") exec %s "$@";; esac\necho "VIOLATION %s $*" >> %s; exit 1\n' "$r" "$t" $W/violations > $W/stub/$t; chmod +x $W/stub/$t; done
