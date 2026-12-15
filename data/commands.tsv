@@ -282,7 +282,7 @@ iperf3	iperf3 -c HOST -i 5	Print a report every 5 seconds
 iperf3	iperf3 -c HOST -n 1G	Send 1 GB, then stop
 iperf3	iperf3 -c HOST -O 3	Skip the first 3 seconds (TCP slow start)
 iperf3	iperf3 -c HOST -f M	Show results in MBytes/s
-iperf3	iperf3 -c HOST -w 4M	Use a bigger TCP window, for long fast links
+iperf3	iperf3 -c HOST -w 128K	Set the TCP window size (the kernel caps it at net.core.wmem_max)
 iperf3	iperf3 -c HOST -M 1400	Set the TCP maximum segment size
 iperf3	iperf3 -c HOST -u -b 0	UDP test with no bandwidth limit
 iperf3	iperf3 -c HOST -u -b 10M -l 1400	UDP test with 1400-byte packets
