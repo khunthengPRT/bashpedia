@@ -21,6 +21,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: sudo apt-get install -qy tmux && cat tests/ui.sh tests/distros.sh | bash -e
         if: ${{ !cancelled() }}
+      - run: bash tests/selftest.sh
+        if: ${{ !cancelled() }}
   native: # README's Ubuntu steps in a clean Ubuntu, without our Dockerfile
     runs-on: ubuntu-latest
     steps:

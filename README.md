@@ -25,6 +25,17 @@ docker run --rm -it bashpedia                        # try it, then press Ctrl+R
 docker build --target dist --output dist . && sh dist/install.sh   # install the static binary
 ```
 
+## Self-test
+
+Which built-in commands fail on your system? Start one of these, walk away, then read `~/bashpedia-selftest.txt` (one `FAIL`, `SKIP` or `MISSING` line per problem, a summary last):
+
+```bash
+bash dist/selftest.sh            # runs all 410 in a throwaway, offline Docker container of your distro (or: ubuntu:22.04, debian:12...)
+bash dist/selftest.sh --host     # changes nothing: checks each tool and option against its --help and man page
+```
+
+`FAIL` means the tool rejected the command (an option or subcommand your version lacks); `SKIP` means it could not be judged there (it needs systemd, root, a network or a man page).
+
 ## Keys
 
 | Key | Does |

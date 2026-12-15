@@ -7,7 +7,7 @@ RUN cargo test --locked && cargo build --release --locked
 
 FROM scratch AS dist
 COPY --from=build /src/target/release/bashpedia /
-COPY bashpedia.bash install.sh /
+COPY bashpedia.bash install.sh selftest.sh data/commands.tsv /
 
 FROM debian:trixie-slim
 ENV LANG=C.UTF-8

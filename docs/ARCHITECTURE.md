@@ -1,99 +1,77 @@
-# Bashpedia: architecture (stage 3, dictionary of 25 tools)
+# Bashpedia: architecture (stage 4, self-test)
+
+Stages 1-3 (list UI, ranking, fill, Ctrl+S bookmarks, history log, export, 410 built-ins) are implemented and **unchanged**; the unit tests and `tests/*.sh` pin their behavior. Stage 4 adds `selftest.sh`: users start it after installing, walk away, and read `~/bashpedia-selftest.txt`, which lists the built-in commands that fail on their system. **No Rust change, no new crate.**
 
 ## Diagram
 
 ```mermaid
 flowchart TD
-    K["Ctrl+R in bash"] --> B["bind -x calls __bashpedia in bashpedia.bash"]
-    B -->|"history on stdin, READLINE_LINE as arg 1"| L["load history with use counts + bookmarks.tsv + embedded commands.tsv"]
-    L --> U["list UI: keys from /dev/tty, drawn on stderr, matches underlined"]
-    U -->|"type"| M["filter, rank by score then uses"] --> U
-    U -->|"Ctrl+S"| P["save or remove in bookmarks.tsv"] --> U
-    U -->|"Enter / Tab on a built-in with placeholders"| F["fill UI: one prompt per distinct placeholder"]
-    F -->|"Esc on the first placeholder"| U
-    F -->|"Enter / Tab on the last placeholder"| S
-    U -->|"Enter / Tab otherwise"| S["restore terminal, print command on stdout, exit 0"]
-    U & F -->|"Esc in list / Ctrl+C / Ctrl+G"| X["restore terminal, print nothing, exit 1"]
-    S --> I["bash sets READLINE_LINE, cursor at end; nothing runs"]
-    X --> N["prompt line left unchanged"]
+    K["Ctrl+R"] --> B["__bashpedia in bashpedia.bash"] --> U["list UI: search, Ctrl+S, fill placeholders"]
+    U -->|"Enter / Tab"| I["READLINE_LINE set, cursor at end; nothing runs"]
+    U -->|"Esc / Ctrl+C / Ctrl+G"| N["prompt unchanged"]
+    S["bash selftest.sh [IMAGE | --host]"] --> T["read commands.tsv beside the script"]
+    T -->|"default IMAGE = ID:VERSION_ID of /etc/os-release"| C["docker run -d IMAGE; apt-get install packages; docker network disconnect bridge"]
+    C --> R["docker exec: selftest.sh --inside (refuses without /.dockerenv)"]
+    R --> F["per command: fresh fixture copy, fill placeholders, timeout 10 bash -c"]
+    F --> Q["OK / FAIL syntax rejected / SKIP environment / MISSING tool"]
+    T -->|"--host"| H["per tool: command -v, version, help corpus; never runs a data command, never sudo"]
+    H --> O["per command: every option must appear in its tool's help corpus"] --> Q2["OK / FAIL / SKIP no man page / MISSING"]
+    Q & Q2 --> W["append each line to ~/bashpedia-selftest.txt at once; summary last; exit 1 if any FAIL"]
 ```
 
 ## Files
 
 | File | Job | Max lines |
 |---|---|---|
-| `src/main.rs` | Load, rank, highlight, fill, UI, save, unit tests; **only test edits** for the bigger dictionary | 380 |
-| `data/commands.tsv` | **25 tools: 25 syntax rows + 410 commands** (30 each for git, ip, ufw, grep, htop, ps, apt, iperf3; 10 for the other 17) | 435 |
-| `bashpedia.bash`, `install.sh` | Define `bashpedia` + bind Ctrl+R (emacs, vi-insert, vi-command); install for the current user | 12 each |
-| `Dockerfile`, `Cargo.toml` | `build` (cargo test + static musl), `dist` (3 files), Debian runtime; one dependency `crossterm` 0.29 | 20 / 10 |
-| `.github/workflows/build.yml` | Job `build`: image, smoke, dist artifact, bookmarks, distros, search; job `commands` (unchanged) | 30 |
-| `tests/commands.sh` | Data commands run for real (CI only); **+20 git and +30 grep tests**, `grep` joins the coverage loop | +55 |
-| `tests/ui.sh`, `search.sh`, `smoke.sh`, `bookmarks.sh`, `distros.sh`, `server.py` | tmux helpers; stage 3 search; basics; odd bookmark files; 4 releases | as now |
-| `CLAUDE.md`, `README.md` | Rule "10 per tool, 30 for git, ip, ufw, grep, htop, ps, apt, iperf3"; "240" becomes "410" | 1 line each |
-
-All files use LF; `target/` and `dist/` are git-ignored. No Docker on the host: every check runs on GitHub Actions.
+| `selftest.sh` (new, repo root) | Both modes: setup, fixtures, fill, run or option check, classify, report | 70 |
+| `Dockerfile` | `dist` also copies `selftest.sh` and `data/commands.tsv` (5 files) | +1 |
+| `tests/selftest.sh` (new) | Acceptance checks 1-9, run in CI only | 30 |
+| `.github/workflows/build.yml` | Job `build`, after the dist artifact: `bash tests/selftest.sh` (`if: !cancelled()`) | +2 |
+| `README.md` | How to run both modes and what each detects | +4 |
+| `src/main.rs`, `data/commands.tsv`, `install.sh`, `bashpedia.bash`, `CLAUDE.md` | Unchanged (host mode runs no data command, so the CLAUDE.md rule holds) | 0 |
 
 ## Data format
 
-`data/commands.tsv`: tab-separated, no header. Per tool: one 2-column syntax row, then 10 rows (30 for the 8 big tools) of `tool`, `command`, `description`, most useful first. The 7 grown tools keep their first 10 rows unchanged and in place; the 20 new rows follow them. `apt` is a new block right after `ps`.
+`data/commands.tsv` (unchanged): tab-separated, no header; per tool one 2-column syntax row, then 10 (30 for git, ip, ufw, grep, htop, ps, apt, iperf3) rows of `tool`, `command`, `description`. E.g. `apt	sudo apt install PACKAGE	Install a package`. Placeholder = maximal run of `A-Z0-9_` starting `A-Z`, 2+ chars, not after `-`, not in `NR NF END HEAD MEM CPU PERCENT_MEM PERCENT_CPU`.
 
+Report `~/bashpedia-selftest.txt`: overwritten at start; header; one tab-separated line `STATUS tool command detail` per non-OK result in data order (detail = first nonblank output line, max 200 chars); INFO version lines (host mode); summary last.
 ```
-apt	apt [OPTION]... COMMAND [PACKAGE]...
-apt	sudo apt install PACKAGE	Install a package
+# bashpedia selftest 2026-12-15 10:00 mode=container image=ubuntu:18.04
+FAIL	git	git switch -c BRANCH	git: 'switch' is not a git command. See 'git --help'.
+SKIP	systemctl	systemctl status SERVICE	System has not been booted with systemd as init system (PID 1). Can't operate.
+MISSING	iperf3	30 commands
+# OK 371 FAIL 2 SKIP 7 MISSING 30 (total 410)
 ```
 
-Placeholders are UPPERCASE words, never `<file>` (bash reads that as a redirect). Prefix `sudo` where needed (apt install/remove/update, ufw, ip changes). Write for Debian.
-**Placeholder rule** (command column of built-ins only): a maximal run of `A-Z 0-9 _` that starts with `A-Z`, is at least 2 chars, does not follow `-` (`curl -LO`), and is not in `const LITERALS = [NR, NF, END, HEAD, MEM, CPU, PERCENT_MEM, PERCENT_CPU]`. So `USER@HOST` gives `USER`,`HOST`; `HOST_PORT:CONTAINER_PORT`, `'*.EXT'`, `PID1,PID2`, `IP/24`, `ARCHIVE.tar.gz` work; `-C`, `Content-Type`, `$1`, `HEAD~1`, `HEAD@{1}`, `%MEM`, `100M`, `-f M`, `http_code`, `'%s'`, `sudo` are literal. Syntax rows are never filled.
-**New rows add no literals**: never write an uppercase run that is not a placeholder. Avoid `ORIG_HEAD`, `FETCH_HEAD` (use `HEAD@{1}`, `@{u}`), htop sort keys other than `PERCENT_MEM`/`PERCENT_CPU` (`M_RESIDENT`, `TIME`, `STATE`, `PID`), mixed case like `OpenSSH` (gives `SSH`; use `22/tcp`), and uppercase regex text like `'ERROR|WARN'`. New placeholder names (e.g. `PACKAGE`, `COMMIT`, `TAG`, `REMOTE`) are added to the pinned list in the unit test.
+## Behavior of selftest.sh
 
-`$XDG_DATA_HOME/bashpedia/bookmarks.tsv` (unset or empty: `~/.local/share`): `command`, optional tab + `description`, e.g. `make test<TAB>Run the project's tests`. Every nonblank line is a command.
-
-## Behavior
-
-**Install**: the `dist` target writes `bashpedia`, `bashpedia.bash`, `install.sh` (CI artifact `bashpedia-linux`). `sh install.sh` (no sudo) `cd`s to its folder, `install -m 755/644` into `~/.local/lib/bashpedia/`, appends `source ~/.local/lib/bashpedia/bashpedia.bash` to `~/.bashrc` unless present (`grep -qxF`, leading newline). `bashpedia.bash` returns 0 if `$-` lacks `i`; `bashpedia()` runs the binary beside the file; `__bashpedia` pipes `HISTTIMEFORMAT= history` in, sets `READLINE_LINE` and `READLINE_POINT=999999999`, returns 0 on cancel.
-
-**History**: newest first; a line starting with the next expected number is a new entry, else it continues the previous one; invalid UTF-8 replaced; skipped if stdin is a terminal. Each command is counted before de-duplicating into `Entry.uses: u32`.
-
-**Entries**: history, then saved (replacing the same `cmd` in history and keeping its `uses`), then built-ins in file order. A built-in's `uses` = `uses` of the entry with identical `cmd` (exact text only).
-
-**Ranking**: split the query on whitespace; lowercase per char (first char of `char::to_lowercase`) so lowered text has the same char count. Every term must match; scores are summed. Sort key, descending, stable: `(score, (uses + 1).ilog2())`; the second part is 0 for an empty query, which stays pure newest first. Buckets: never run 0, 1-2 runs 1, 3-6 runs 2, 7-14 runs 3. A higher score always wins; recency (then file order) decides within a bucket.
-
-| Term | Score | Highlighted chars |
-|---|---|---|
-| equals the built-in's tool, or a whole word of a saved command | 4 | first word-start occurrence in the command, else first occurrence, else none |
-| substring at a word start / elsewhere in the command | 3 / 2 | that same occurrence |
-| substring of the description | 1 | first occurrence in the description |
-| letters in order within one word, same first letter (`dkr`) | 0 | the greedily matched letters of the first such word |
-
-`score` returns the score and the char indices (description indices offset by the command's char count); `rank` keeps the union per entry.
-
-**Screen**: row 1 `> query`; rows `* ` built-in, `+ ` saved, `  ` history, command padded to 46, then `# description` in dark cyan; selected row reversed. Rows are built char by char and clipped to the width by chars; matched chars get `Underlined` then `NoUnderline` (never a full reset). Last row (height > 2), yellow: after Ctrl+S `Saved`, `Removed` or `Cannot save: REASON`; else `Syntax: ...` of the selected command's first known tool; else `Enter insert, Ctrl+S save/remove, Esc cancel`. Control characters display as spaces but insert unchanged.
-
-**Fill** (built-ins only): Enter/Tab on a built-in with placeholders opens fill for its distinct names, in order of first appearance. Row 1 `NAME> value`; one row = the command with earlier values substituted, reversed, the current name underlined; last row `Fill NAME (i/n): Enter next, empty keeps it, Esc back`.
-- Typing, paste, Backspace and Ctrl+U edit the value. Enter/Tab accepts it; empty keeps `NAME` as text. After the last, print the result and exit 0.
-- Esc: back to the previous placeholder with its value restored; on the first, back to the list with query and selection unchanged. Ctrl+C/G cancel everything (exit 1). Up/Down/Ctrl+S do nothing.
-- Substitution walks the placeholder runs, never `str::replace` (`HOST` must not hit `JUMP_HOST`). Values are inserted verbatim and never executed; quoting is the user's job.
-
-**Ctrl+S**: saves the selected history command or removes a saved one; refuses built-ins and commands with control characters; rereads the file, drops lines with that command, appends if saving, creates the folder, writes in place (new file 0600); invalid UTF-8 refuses to write. The list does not reorder until the query changes. **Other keys**: text and paste edit; Backspace; Ctrl+U clears; Up/Down, Ctrl+P/N move; Ctrl+R down; Enter/Tab select; Esc, Ctrl+C/G cancel.
+**Start**: `bash selftest.sh` (container, image from os-release), `bash selftest.sh IMAGE`, `bash selftest.sh --host`. No prompts, stdin `/dev/null`, progress `n/410` on stderr. No docker, non-apt image or bad argument: one line suggesting `--host`, exit 2.
+**Container**: `docker run -d --rm --name bashpedia-selftest-$$ -v "$DIR:/bp:ro" IMAGE sleep 7200` (no socket, no `--privileged`, no other mount; `sleep 7200` ends orphans). `trap 'docker rm -f ...' EXIT INT TERM`. `apt-get update`, then `DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends` **one package at a time** (a failure becomes MISSING): sudo procps htop gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli systemd. Then `docker network disconnect bridge`: tests run offline. Then `docker exec ... bash /bp/selftest.sh --inside`, whose stdout is appended to the report.
+**Inside** (root, so `sudo` needs no password): fixtures built once in `/fx`, failures ignored: `f.txt` (`hello world`, `bye`), `f.txt...` (so `FILE...` resolves), `g.txt`, `pats`, `key`, `d/f.txt`, archives `a` (tar.gz), `a.tar.gz`, `a.tar`, `a.tar.xz`; `/fx` is a git repo with one commit on `main`. Per command: `rm -rf /w; cp -a /fx /w; cd /w; timeout -k 2 10 bash -c "$cmd" < /dev/null 2>&1`.
+**Fixture map** (awk walks placeholder runs by the rule above, never plain replace; unknown name gives SKIP `no fixture for NAME`): ARCHIVE a, BRANCH bp, COMMAND true, COMMIT HEAD, CONTAINER bp, CONTAINER_PORT 80, DIR d, END_PATTERN bye, EXT txt, FILE f.txt, FILE1 f.txt, FILE2 g.txt, GATEWAY/HOST/IP/JUMP_HOST 127.0.0.1, HOST_PORT/PORT 8080, LOCAL_PORT 8081, REMOTE_PORT 8082, IFACE lo, IMAGE debian, KEY token, KEYWORD/OLD/PATTERN/PATTERN1/START_PATTERN/TEXT/WORD hello, NEW/PATTERN2 bye, KEY_FILE key, MAC 02:00:00:00:00:01, MESSAGE msg, NAME bp, NETWORK 10.98.0.0, NEW_PATH h.txt, NUMBER 1, OLD_PATH f.txt, PACKAGE hello, PATTERNS_FILE pats, PID/PID1/PID2 1, PROFILE OpenSSH, SERVICE ssh, TOKEN abc, TYPE ext4, URL http://127.0.0.1:9/, USER root, VALUE x, VERSION 1.0.
+**Classify (container)**: tool not on PATH: one MISSING line per tool. Exit 0, exit 1 with no output (no match: grep, find, pgrep), or 124/137 (still running at timeout: htop, `ip monitor`, `-f`, `iperf3 -s`, `ssh -N`): OK. Output matches `unrecognized option|invalid option|unknown option|illegal option|unknown (shorthand )?flag|is not a (git|docker) command|[Uu]sage:`: FAIL. Anything else: SKIP (needs systemd, capabilities, network, a server or a daemon).
+**Host**: never evaluates text from the data file, never calls sudo, writes only the report. Tools = first column of the 25 syntax rows. Once per tool: `command -v` (else MISSING with count); version (`-V` for ssh, ping, ip, else `--version`; first line as INFO); corpus = `TOOL --help` + `man TOOL` (+ `man apt-get` for apt). Git and docker add `git SUB -h` / `docker SUB --help`, SUB = second word if it matches `^[a-z-]+$`; "is not a ... command" gives FAIL. Every probe: `timeout 5`, stdin `/dev/null`, `PAGER=cat MANPAGER=cat SYSTEMD_PAGER= MANWIDTH=200`.
+**Option check (host)**: drop `sudo`, quoted strings and `$(...)`; split on `|`, `&&`, `;`, `>`; check only segments starting with the row's tool. `--name[=x]` must match `--name([^[:alnum:]-]|$)`; `-xyz` passes if `-xyz` or each of `-x`, `-y`, `-z` matches `(^|[^[:alnum:]-])-x([^[:alnum:]]|$)`. Digit-only (`-1`, `-4`) and bare `-` are skipped. Unknown option: FAIL if the corpus had a man page, else SKIP `no man page; --help may omit options`. Nothing to check: OK.
 
 ## Decisions
 
-- **Score first, then `ilog2` use bucket; empty query newest first**: frequency never buries a better match; rejected adding uses into the score, timestamps, most-used first.
-- **Underline for matches, fill inside the UI, built-ins only**: readable in any palette, fills repeats once; rejected colors, cursor placement, filling history.
-- **Deny list of 8 words + pinned placeholder names**: new data cannot silently add a literal; rejected `$`/`%` context rules.
-- **Grow the data, not the code**: 30 rows is one file edit plus test edits; rejected a per-tool count column or a second "tips" file (format change, loader code).
-- **Avoid uppercase literals in new rows rather than extend `LITERALS`**: zero code change; rejected adding `ORIG_HEAD`, `M_RESIDENT` etc. (list grows with every tip).
-- **Append new rows after the old 10**: earlier rows win ties, so existing ranking and search tests keep their first hit; rejected re-sorting whole tools.
-- **Run git and grep tests only**: git is already in the loop, grep is cheap and deterministic; rejected ip/ufw/apt (slow, system-changing), iperf3 (needs a server, timing-dependent) and ps/htop (output varies, htop is interactive).
-- **Not in this stage**: other shells, config files, AI, ARM builds, description prompt.
+- **Host mode = option check against help text, no execution**: safety is provable by reading 20 lines; rejected bwrap/unshare sandbox (docker.sock and D-Bus stay reachable through a read-only bind, userns blocked on Ubuntu 24.04, bwrap often absent) and a per-row safe flag (format change; one wrong flag runs a destructive command on the host).
+- **Container mode runs all 410 for real with one generic fixture map**: one cheap path; rejected porting `tests/commands.sh` checks (needs systemd, sshd, a VM; 400+ lines).
+- **FAIL only for syntax rejection, other failures SKIP**: answers "does this distro's tool accept the command"; rejected "nonzero exit = FAIL" (most fail for lack of systemd or network).
+- **Offline after install, no socket, not privileged**: nothing reaches the host or LAN; rejected `--network none` from the start (cannot install) and a prebuilt image (registry upkeep).
+- **Ship `commands.tsv` in dist**: zero Rust; rejected a `bashpedia --builtins` flag (code plus tests).
+- **Missing man page downgrades FAIL to SKIP**: slim installs omit man pages and `apt --help` lists few options; rejected trusting `--help` alone (false FAILs).
+- **Debian/Ubuntu images only; one script, two modes, one report; lines appended at once**: matches "Write for Debian", survives interruption; rejected per-distro package maps and writing at the end.
 
 ## Acceptance checks
 
-File in brackets; all run on GitHub Actions. `unit` = `cargo test` in the Dockerfile `build` stage.
-1. [unit] `every_tool_has_one_syntax_row_and_10_or_30_commands`: 25 syntax rows; git, ip, ufw, grep, htop, ps, apt, iperf3 have exactly 30 commands, every other tool exactly 10; 410 commands; no duplicate command text.
-2. [unit] Unchanged and passing: ranking (`GREP` top 10 all grep, `docker ps` -> `docker ps -a`, `dkr` docker, `zombie` ps, `qqqq` empty), highlight (`dkr` -> `[0, 3, 5]`, `zombie` description only, `ä` -> `[5]`), use counts (`a x`/`a y`, `beta` over `xbeta`).
-3. [unit] Placeholders: sorted distinct names over all 410 built-ins equal the pinned list (updated with the new names only); `awk 'NR>=10 && NR<=20' FILE` -> `[FILE]`; `top -o %MEM`, `git reset --soft HEAD~1` -> `[]`; `ssh -J USER@JUMP_HOST USER@HOST` with `bob`, `gw`, empty gives `ssh -J bob@gw bob@HOST`.
-4. [data] `awk -F'\t' 'NF==3{n[$1]++} END{for(t in n) print t, n[t]}'` prints 8 tools with 30 and 17 with 10; `wc -l` is 435; `git diff` shows only added lines inside the 7 grown tools; every new apt install/remove/update/upgrade/purge/autoremove, ufw and ip-changing row starts with `sudo`; no `<`/`>` placeholders.
-5. [search.sh] Stage 3 checks still pass unchanged: use ranking (`beta`, `df`), no underline on empty query, `dkr` underlined, 20x6 window clip, `ssh -J` fill, `chmod +x` with `my file`, `END {print NR}` fills only `FILE`, `HEAD~1` and `%MEM` insert at once.
-6. [smoke.sh, bookmarks.sh, distros.sh] Stage 2 checks still pass; `grep -rn` still needs Enter 3 times before `grep -rn 'PATTERN' DIR` appears.
-7. [commands.sh, job `commands`] Every find, ss, systemctl, journalctl, tar, ssh, curl, df, du, chmod, git, **grep** and docker command runs as described; the loop reports none `never tested`.
+All in `tests/selftest.sh` on the GitHub runner (has Docker; host mode on a runner is allowed). `W=$(mktemp -d)`, `HOME=$W`.
+1. [dist] `ls dist` is exactly `bashpedia bashpedia.bash commands.tsv install.sh selftest.sh`; `cmp dist/commands.tsv data/commands.tsv`; `bash -n dist/selftest.sh`; `wc -l` at most 70.
+2. [container] `bash dist/selftest.sh debian:13 < /dev/null` ends within 40 min with exit 0; line 1 has `mode=container image=debian:13`; last line `# OK a FAIL 0 SKIP c MISSING 0 (total 410)` with a+c=410; every other line has 4 tab fields and status FAIL, SKIP or MISSING.
+3. [container] On debian:13 none of `htop`, `ip monitor`, `sudo journalctl -u SERVICE -f`, `iperf3 -s`, `ssh -N -D 1080 USER@HOST` is FAIL, and at most 8 of the 70 find, grep, tar, chmod, du rows are SKIP (fixtures work).
+4. [planted] Copy dist to `$W/p`, append rows `ps	ps --bogus-opt	x` and `git	git frobnicate	x`: on debian:13 both are FAIL, total 412, exit 1.
+5. [old distro] `ubuntu:18.04` (git 2.17): `git switch -c BRANCH` and `git restore FILE` are FAIL with `is not a git command`.
+6. [isolation] During check 2, `docker inspect bashpedia-selftest-*` shows `Privileged=false`, one mount `/bp` with `RW=false`, no networks after install. `bash dist/selftest.sh --inside` on the runner prints `Refusing: not inside a container`, exit 2.
+7. [host safety] In `docker run --rm bashpedia`: a stub dir first on PATH wraps every tool except grep, awk, sed, plus sudo; each stub logs its args and execs the real binary only for `--help`, `--version`, `-V`, `git SUB -h`, `docker SUB --help`, else logs VIOLATION and exits 1. After `touch /tmp/m; bash /opt/bashpedia/selftest.sh --host < /dev/null`: no VIOLATION, no sudo call, and `find / -xdev -newer /tmp/m -type f` (outside /proc, /tmp, /var/cache) lists only the report.
+8. [host detection] Same image: line 1 has `mode=host`; one INFO line per installed tool; total 410; `rm /usr/bin/iperf3` then rerun gives `MISSING	iperf3	30 commands`. On the runner (has man pages) the planted rows of check 4 are FAIL.
+9. [unattended] `timeout 120 bash dist/selftest.sh debian:13` killed mid-run leaves a report starting with the header line, and `docker ps -aq --filter name=bashpedia-selftest` is empty.
