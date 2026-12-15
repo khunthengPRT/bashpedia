@@ -376,10 +376,10 @@ hold unhold
 T=120 t 'sudo apt --fix-broken install' '' 'has "upgraded|Upgrading"'
 t 'sudo apt clean' '' '! ls /var/cache/apt/archives/*.deb 2> /dev/null'
 
-dir ufw; added() { sudo ufw show added | grep -qF -- "$1"; }; ok='has "Rule(s)? (added|updated)|Skipping"'
+dir ufw; added() { sudo ufw show added | grep -qF -- "$1"; };
 printf '[Nginx Full]\ntitle=Nginx\ndescription=HTTP and HTTPS\nports=80,443/tcp\n' | sudo tee /etc/ufw/applications.d/bp-nginx > /dev/null
 t 'sudo ufw allow 22/tcp' '' 'added "ufw allow 22/tcp"'
-t 'sudo ufw allow ssh' '' "$ok"
+t 'sudo ufw allow ssh' '' 'has "Rule(s)? (added|updated)|Skipping"'
 t 'sudo ufw app list' '' 'has OpenSSH "Nginx Full"'
 t 'sudo ufw app info PROFILE' 'PROFILE=OpenSSH' 'has 22/tcp'
 t "sudo ufw allow 'Nginx Full'" '' 'added "Nginx Full"'

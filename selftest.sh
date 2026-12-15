@@ -26,35 +26,32 @@ inside() { # in the container, as root: run every command against fresh fixtures
   echo "127.0.0.1 $(hostname)" >> /etc/hosts; export TERM=xterm LINES=40 COLUMNS=120; mkdir -p /fx/d && cd /fx && printf 'hello world\nbye\n' | tee f.txt f.txt... d/f.txt > g.txt && echo hello > pats && echo k > key
   tar -czf a.tar.gz d; cp a.tar.gz a; tar -cf a.tar d; tar -cJf a.tar.xz d 2> /dev/null
   git config --global user.name bp; git config --global user.email bp@example.com; git init -q . && git checkout -q -b main && git add -A && git commit -qm init
-  local n=0 tool cmd desc out rc
+  local n=0 tool cmd desc out rc s
   while IFS=$TAB read -r tool cmd desc; do
     echo "$((++n))/$TOTAL $cmd" >&2
     command -v "$tool" > /dev/null || { [ "$tool" = "$gone" ] || line MISSING "$tool" "$(rows | grep -c "^$tool$TAB") commands" ""; gone=$tool; continue; }
     out=$(fill "$cmd") || { line SKIP "$tool" "$cmd" "$out"; continue; }
     [ "$tool" != htop ] || out="script -qec $(printf %q "$out") /dev/null"; rm -rf /w; cp -a /fx /w; cd /w; out=$(timeout -k 2 10 bash -c "$out" < /dev/null 2>&1); rc=$?
-    if [ $rc = 0 ] || [ $rc = 124 ] || [ $rc = 137 ] || { [ $rc = 1 ] && [ -z "$out" ]; }; then :
-    elif grep -qE -- "$FAILRE" <<< "$out"; then line FAIL "$tool" "$cmd" "$out"
-    else line SKIP "$tool" "$cmd" "$out"; fi
+    [[ $rc =~ ^(0|124|137)$ || ($rc = 1 && -z $out) ]] && continue
+    s=SKIP; grep -qE -- "$FAILRE" <<< "$out" && s=FAIL; line $s "$tool" "$cmd" "$out"
   done < <(rows)
 }
 host() { # never runs a command from the data file and never calls sudo: only TOOL --help, --version and man
-  export PAGER=cat MANPAGER=cat SYSTEMD_PAGER= MANWIDTH=200; set -f; local tool cmd desc seg w o sub bad help mans missing last
+  export PAGER=cat MANPAGER=cat SYSTEMD_PAGER= MANWIDTH=200; set -f; local tool cmd desc seg w o sub bad help mans last
   probe() { timeout 5 "$@" < /dev/null 2>&1; }; known() { grep -qE -- "(^|[^[:alnum:]-])$1$2" <<< "$o"; }
   while IFS=$TAB read -r tool cmd desc; do
-    if [ "$tool" != "$last" ]; then last=$tool; missing=; mans=
-      command -v "$tool" > /dev/null || { missing=1; line MISSING "$tool" "$(rows | grep -c "^$tool$TAB") commands" ""; continue; }
+    command -v "$tool" > /dev/null || { [ "$tool" = "$last" ] || line MISSING "$tool" "$(rows | grep -c "^$tool$TAB") commands" ""; last=$tool; continue; }
+    if [ "$tool" != "$last" ]; then last=$tool; mans=
       case $tool in ssh|ping|ip) w=-V;; *) w=--version;; esac; line INFO "$tool" "$(probe "$tool" $w | grep -m1 .)" ""
       for w in "$tool" $([ "$tool" = apt ] && echo apt-get); do [[ $(man -w "$w" 2> /dev/null) == /* ]] && mans+=" $w"; done
       help=$(probe "$tool" --help; for w in $mans; do probe man "$w"; done)
     fi
-    [ -z "$missing" ] || continue
     seg=$(sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g; s/\\$\([^)]*\)//g; s/^sudo //; s/ -exec .*//; s/ (\||&&|;|>) /\n/g" <<< "$cmd" | grep "^$tool ")
-    o=$help; sub=$(awk 'NR == 1 { print $2 }' <<< "$seg")
+    o=$help bad=; read -r _ sub _ <<< "$seg"
     if [[ ($tool = git || $tool = docker) && $sub =~ ^[a-z-]+$ ]]; then
       o+=$'\n'$(if [ $tool = git ]; then probe git "$sub" -h; probe man "git-$sub"; else probe docker "$sub" --help; fi)
       w=$(grep -m1 -E "is not a (git|docker) command" <<< "$o") && { line FAIL "$tool" "$cmd" "$w"; continue; }
     fi
-    bad=
     for w in $seg; do
       if [[ $w =~ ^--[a-z] ]]; then known "${w%%=*}" '([^[:alnum:]-]|$)' || { bad=$w; break; }
       elif [[ $w =~ ^-[A-Za-z][A-Za-z0-9]*$ ]] && ! known "$w" '([^[:alnum:]]|$)'; then

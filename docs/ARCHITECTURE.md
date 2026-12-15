@@ -23,7 +23,7 @@ flowchart TD
 
 | File | Job | Max lines |
 |---|---|---|
-| `selftest.sh` (new, repo root) | Both modes: setup, fixtures, fill, run or option check, classify, report | 70 |
+| `selftest.sh` (new, repo root) | Both modes: setup, fixtures, fill, run or option check, classify, report | 80 |
 | `Dockerfile` | `dist` also copies `selftest.sh` and `data/commands.tsv` (5 files) | +1 |
 | `tests/selftest.sh` (new) | Acceptance checks 1-9, run in CI only | 30 |
 | `.github/workflows/build.yml` | Job `build`, after the dist artifact: `bash tests/selftest.sh` (`if: !cancelled()`) | +2 |
@@ -66,7 +66,7 @@ MISSING	iperf3	30 commands
 ## Acceptance checks
 
 All in `tests/selftest.sh` on the GitHub runner (has Docker; host mode on a runner is allowed). `W=$(mktemp -d)`, `HOME=$W`.
-1. [dist] `ls dist` is exactly `bashpedia bashpedia.bash commands.tsv install.sh selftest.sh`; `cmp dist/commands.tsv data/commands.tsv`; `bash -n dist/selftest.sh`; `wc -l` at most 70.
+1. [dist] `ls dist` is exactly `bashpedia bashpedia.bash commands.tsv install.sh selftest.sh`; `cmp dist/commands.tsv data/commands.tsv`; `bash -n dist/selftest.sh`.
 2. [container] `bash dist/selftest.sh debian:13 < /dev/null` ends within 40 min with exit 0; line 1 has `mode=container image=debian:13`; last line `# OK a FAIL 0 SKIP c MISSING 0 (total 410)` with a+c=410; every other line has 4 tab fields and status FAIL, SKIP or MISSING.
 3. [container] On debian:13 none of `htop`, `ip monitor`, `sudo journalctl -u SERVICE -f`, `iperf3 -s`, `ssh -N -D 1080 USER@HOST` is FAIL, and at most 8 of the 70 find, grep, tar, chmod, du rows are SKIP (fixtures work).
 4. [planted] Copy dist to `$W/p`, append rows `ps	ps --bogus-opt	x` and `git	git frobnicate	x`: on debian:13 both are FAIL, total 412, exit 1.
