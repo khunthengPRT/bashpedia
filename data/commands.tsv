@@ -299,8 +299,8 @@ chown	chown [OPTION]... OWNER[:GROUP] FILE...
 chown	sudo chown USER FILE	Give a file to another user
 chown	sudo chown USER:GROUP FILE	Change the owner and group at once
 chown	sudo chown -R USER:GROUP DIR	Change the owner of a directory and everything in it
-chown	sudo chown -R "$(id -un):" DIR	Take back a directory (you and your group)
-chown	sudo chown -R www-data: DIR	Let the web server own a site's files
+chown	sudo chown -R "$(id -un):$(id -gn)" DIR	Take back a directory (you and your group)
+chown	sudo chown -R www-data:www-data DIR	Let the web server own a site's files
 chown	sudo chgrp GROUP FILE	Change only the group
 chown	sudo chown --reference=FILE1 FILE2	Copy the owner and group of another file
 chown	sudo chown -h USER LINK	Change a symbolic link itself, not its target

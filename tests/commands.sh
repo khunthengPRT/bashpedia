@@ -267,14 +267,14 @@ grow 'printf "ok\nerror x\n" >> lg2'; live "tail -f FILE | grep --line-buffered 
 live 'tail -f FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "==> f1 <==" "==> f2 <=="'
 k=$(bash -c 'sleep 2 > /dev/null 2>&1 & echo $!'); s=$SECONDS; t 'tail -f --pid=PID FILE' "PID=$k FILE=f1" 'has ^b$ && [ $((SECONDS - s)) -lt 10 ]'
 
-dir kill; cp "$(command -v sleep)" bpnap; nap() { $1 bash -c "'$PWD/bpnap' 300 > /dev/null 2>&1 & echo \$!"; }; gone() { sleep 0.5; ! ps -o stat= -p "$1" | grep -qv '^Z'; }
+dir kill; cp "$(command -v bash)" bpnap; mkfifo fifo; nap() { $1 "$PWD/bpnap" -c 'read -t 300 <> "$0"' "$PWD/fifo" $2 > /dev/null 2>&1 & echo $!; }; gone() { sleep 0.5; ! ps -o stat= -p "$1" | grep -qv '^Z'; }
 k=$(nap); t 'kill PID' "PID=$k" "gone $k"
 k=$(nap); t 'kill -9 PID' "PID=$k" "gone $k"
 k=$(nap); t 'kill -HUP PID' "PID=$k" "gone $k"
 k=$(nap); t 'kill -STOP PID' "PID=$k" '[ "$(ps -o stat= -p $k | cut -c1)" = T ]'; kill -9 $k
 k=$(nap); t 'kill -0 PID && echo alive' "PID=$k" '[ "$out" = alive ]'; kill $k
 k=$(nap "sudo"); t 'sudo kill PID' "PID=$k" "gone $k"
-k=$(bash -c "exec -a bpkillme sleep 300 > /dev/null 2>&1 & echo \$!"); t "pkill -f 'PATTERN'" 'PATTERN=bpkillme' "gone $k"
+k=$(nap "" bpkillme); t "pkill -f 'PATTERN'" 'PATTERN=bpkillme' "gone $k"
 k=$(nap); t 'killall NAME' 'NAME=bpnap' "gone $k"
 k=$(sudo -u bp bash -c 'sleep 300 > /dev/null 2>&1 & echo $!'); t 'sudo pkill -u USER' 'USER=bp' "gone $k"
 t 'kill -l' '' 'has SIGKILL SIGHUP'
@@ -284,8 +284,8 @@ t 'sudo chown USER FILE' 'USER=bp FILE=a' '[ "$(stat -c %U a)" = bp ]'
 t 'sudo chown USER:GROUP FILE' 'USER=bp GROUP=bpg FILE=a' '[ "$(stat -c %U:%G a)" = bp:bpg ]'
 t 'stat -c '"'%U:%G'"' FILE' 'FILE=a' '[ "$out" = bp:bpg ]'
 t 'sudo chown -R USER:GROUP DIR' 'USER=bp GROUP=bpg DIR=d' '[ "$(stat -c %U:%G d/s/x)" = bp:bpg ]'
-t 'sudo chown -R "$(id -un):" DIR' 'DIR=d' '[ "$(stat -c %U:%G d/s/x)" = "$(id -un):$(id -gn)" ]'
-t 'sudo chown -R www-data: DIR' 'DIR=d' '[ "$(stat -c %U:%G d/s/x)" = www-data:www-data ]'
+t 'sudo chown -R "$(id -un):$(id -gn)" DIR' 'DIR=d' '[ "$(stat -c %U:%G d/s/x)" = "$(id -un):$(id -gn)" ]'
+t 'sudo chown -R www-data:www-data DIR' 'DIR=d' '[ "$(stat -c %U:%G d/s/x)" = www-data:www-data ]'
 t 'sudo chown -c -R USER DIR' 'USER=root DIR=d' 'has "changed ownership of .d/s/x." && [ "$(stat -c %U d/s/x)" = root ]'
 t 'sudo chgrp GROUP FILE' 'GROUP=bpg FILE=b' '[ "$(stat -c %G b)" = bpg ]'
 t 'sudo chown --reference=FILE1 FILE2' 'FILE1=a FILE2=c' '[ "$(stat -c %U:%G c)" = bp:bpg ]'
@@ -348,7 +348,7 @@ t 'dig DOMAIN' "$D" 'has "status: NOERROR" "ANSWER SECTION"'
 t 'dig +short DOMAIN' "$D" 'has "^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$"'
 t 'dig @1.1.1.1 DOMAIN' "$D" 'has "SERVER: 1.1.1.1#53" "status: NOERROR"'
 t 'dig -x IP +short' 'IP=1.1.1.1' '[ "$out" = one.one.one.one. ]'
-t 'dig DOMAIN mx +short' "$D" 'has "^[0-9]+ .*google"'
+t 'dig DOMAIN mx +short' "$D" 'has "^[0-9]+ [a-z0-9.-]+\.$"'
 t 'dig DOMAIN txt +short' "$D" 'has v=spf1'
 t 'dig DOMAIN ns +short' "$D" 'has "\.$" && [ "$(wc -l <<< "$out")" -ge 2 ]'
 t 'dig DOMAIN aaaa +short' 'DOMAIN=google.com' 'has "^[0-9a-f:]+:[0-9a-f:]+$"'
