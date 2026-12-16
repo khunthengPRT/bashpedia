@@ -33,5 +33,5 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy openssh-server sshpass htop iperf3 ufw
+      - run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy openssh-server sshpass htop iperf3 ufw rsync lsof psmisc bind9-dnsutils cron
       - run: bash tests/commands.sh

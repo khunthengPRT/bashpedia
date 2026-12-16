@@ -18,10 +18,9 @@ Ranked by user value per line of code. Every new row also costs about 1 line in 
    - Agents: developer, then `tester` (data), then `reviewer`.
    - Done: the README count matches `wc -l data/commands.tsv`. `rank(&cmds, "follow log")` returns a `tail -f` row. CI `commands` passes.
 
-## Decision for the user: per-tool quota (recommendation, not decided)
+## Decided: per-tool quota
 
-Current rule: 10 per tool, 30 for 8 tools. The customer found htop and iperf3 padded (duplicates at data lines 84-93, and 279-291 used "yearly, if ever"). Meanwhile kill, tail and chown would have to invent rows to reach 10.
-Recommendation: **"up to 10 per tool; more only when each row is a distinct real task; no padding."** It would cut about 25 htop/iperf3 rows and 25 of their 43 test lines. It frees the budget for Now 3 at 3-6 rows per tool. You asked for 30 on those tools, so this is your call. Until you decide, Now 3 ships at 10 rows per tool.
+The user chose: at most 10 rows per tool, and grow by adding tools. The 8 tools with 30 rows were cut to 10, and tail, kill, chown, rsync, free, lsof, lsblk, dig, crontab and ln were added (35 tools, 350 rows). Search now falls back to the rows that match the most words, where a placeholder can stand for one missing word.
 
 ## Next
 
