@@ -164,7 +164,7 @@ find	find DIR -maxdepth 1 -type f	List files in a directory without going into s
 find	find DIR -type f -empty	Find empty files
 find	find DIR -type f -mtime +30 -delete	Delete files older than 30 days (run without -delete first to check!)
 ss	ss [OPTION]... [FILTER]
-ss	sudo ss -tulpn	List listening ports and the programs using them
+ss	sudo ss -tulpn	List open (listening) ports and the programs using them
 ss	sudo ss -tlnp 'sport = :PORT'	Find which program is listening on a TCP port
 ss	ss -tn	List established TCP connections
 ss	sudo ss -tnp	List established TCP connections with their programs
@@ -230,7 +230,7 @@ curl	curl -v URL	Show the whole exchange, for debugging
 curl	curl -s -o /dev/null -w '%{http_code}\n' URL	Print only the HTTP status code
 curl	curl -C - -LO URL	Resume an interrupted download
 df	df [OPTION]... [FILE]...
-df	df -h	Show free disk space in readable units
+df	df -h	Show disk usage and free space in readable units
 df	df -h .	Show free space on the disk holding this directory
 df	df -hT	Show free space with filesystem types
 df	df -i	Show free inodes ("disk full" while space is left)
@@ -241,7 +241,7 @@ df	df -hl	Show local disks only, without network mounts
 df	df -h --output=target,size,used,avail,pcent	Choose which columns to show
 df	df -P | awk 'NR > 1 && $5+0 > 80'	List disks that are more than 80% full
 du	du [OPTION]... [FILE]...
-du	du -sh DIR	Show the total size of a directory
+du	du -sh DIR	Show the total size (disk usage) of a directory
 du	du -sh * | sort -rh	Show the size of everything here, largest first (skips hidden files)
 du	du -h --max-depth=1 DIR | sort -rh	Show the size of each subdirectory, largest first
 du	du -ah DIR | sort -rh | head -n 20	Show the 20 largest files and directories
@@ -270,7 +270,7 @@ git	git commit -m 'MESSAGE'	Commit the staged changes
 git	git push -u origin HEAD	Upload commits (-u links a new branch to the remote)
 git	git pull --rebase	Download commits and put yours on top
 git	git clone URL	Copy a repository and its history
-git	git switch BRANCH	Switch to a branch (-c BRANCH creates it)
+git	git switch BRANCH	Switch to a branch (-c creates it; git branch -d BRANCH deletes it)
 git	git log --oneline --graph --all	Show history as a graph
 git	git reset --soft HEAD~1	Undo the last commit, keeping its changes staged
 tail	tail [OPTION]... [FILE]...
@@ -308,7 +308,7 @@ chown	sudo chown -c -R USER DIR	Change the owner and list only what changed
 chown	stat -c '%U:%G' FILE	Show a file's owner and group
 rsync	rsync [OPTION]... SRC... DEST
 rsync	rsync -av SRC/ DEST/	Copy a folder's contents, keeping permissions and times
-rsync	rsync -avz SRC/ USER@HOST:DEST/	Copy to a server over SSH, compressed
+rsync	rsync -avz SRC/ USER@HOST:DEST/	Copy files or a folder to a server over SSH, compressed
 rsync	rsync -avz USER@HOST:SRC/ DEST/	Copy from a server over SSH
 rsync	rsync -av --delete SRC/ DEST/	Mirror a folder: also delete what is gone from SRC
 rsync	rsync -avn --delete SRC/ DEST/	Dry run: show what a mirror would change
@@ -318,7 +318,7 @@ rsync	rsync -av -e 'ssh -p PORT' SRC/ USER@HOST:DEST/	Copy over SSH on another p
 rsync	rsync -av --remove-source-files SRC/ DEST/	Move files: copy, then delete the originals
 rsync	rsync -a --checksum SRC/ DEST/	Copy only files whose content differs
 free	free [OPTION]...
-free	free -h	Show memory and swap use in human units
+free	free -h	Show memory usage and swap in human units
 free	free -h -s 2	Show memory use every 2 seconds
 free	free -m	Show memory in MiB
 free	free -h -t	Add a total line (memory plus swap)

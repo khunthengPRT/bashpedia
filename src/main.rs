@@ -200,22 +200,23 @@ fn toggle(path: &Path, e: &Entry) -> io::Result<()> {
 }
 
 /// Entries matching every word of the query with their matched chars: best score first, then most used.
-/// If none matches every word, those matching the most words; a built-in's placeholder stands for one missing word,
-/// so "restart nginx" finds `sudo systemctl restart SERVICE`.
+/// If none matches every word, the 10 best matching the most words; a built-in with a placeholder (it may stand
+/// for the missing word) goes first, so "restart nginx" finds `sudo systemctl restart SERVICE`.
 fn rank<'a>(entries: &'a [Entry], query: &str) -> Vec<(&'a Entry, Vec<usize>)> {
     let query = lower(query);
     let terms: Vec<_> = query.split_whitespace().collect();
     let mut hits: Vec<_> = entries.iter().filter(|e| !e.gone.get()).map(|e| {
         let found: Vec<_> = terms.iter().filter_map(|t| e.score(t)).collect();
-        let blank = !found.is_empty() && found.len() < terms.len() && !e.tool.is_empty() && !placeholders(&e.cmd).is_empty();
-        (found.len() + usize::from(blank), found.len(), found.iter().map(|f| f.0).sum::<u32>(), e, found.into_iter().flat_map(|f| f.1).collect())
+        let blank = !e.tool.is_empty() && !placeholders(&e.cmd).is_empty();
+        (found.len(), blank, found.iter().map(|f| f.0).sum::<u32>(), e, found.into_iter().flat_map(|f| f.1).collect())
     }).collect();
-    let all = hits.iter().any(|h| h.1 == terms.len());
-    let most = hits.iter().map(|h| h.0).max().unwrap_or(0).max(1);
-    hits.retain(|h| if all { h.1 == terms.len() } else { h.0 == most });
+    let most = hits.iter().map(|h| h.0).max().unwrap_or(0);
+    hits.retain(|h| h.0 == most && (most > 0 || terms.is_empty()));
     // Use counts only break ties, in buckets (never, 1-2, 3-6, 7-14 runs...), so a recent command still beats an old habit
     let uses = |e: &Entry| if terms.is_empty() { 0 } else { (e.uses + 1).ilog2() };
-    hits.sort_by_key(|h| Reverse((h.0, h.2, uses(h.3))));
+    let all = most == terms.len();
+    hits.sort_by_key(|h| Reverse((!all && h.1, h.2, uses(h.3))));
+    hits.truncate(if all { usize::MAX } else { 10 });
     hits.into_iter().map(|h| (h.3, h.4)).collect()
 }
 
@@ -409,6 +410,7 @@ mod tests {
         assert_eq!(rank(&cmds, "who is on port 80")[0].0.cmd, "sudo ss -tlnp 'sport = :PORT'");
         assert!(rank(&cmds, "kill process")[..3].iter().all(|e| e.0.tool == "kill"));
         assert_eq!(rank(&cmds, "symlink").len(), 1);
+        assert!(rank(&cmds, "xyzzy file").len() <= 10);
     }
 
     #[test]
