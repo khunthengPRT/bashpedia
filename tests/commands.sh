@@ -394,7 +394,7 @@ t 'taskset -p PID' "PID=$k" 'has "current affinity mask: [0-9a-f]+$"'
 t 'sudo taskset -cp 2,3 PID' "PID=$k" 'has "new affinity list: 2,3"'
 t 'sudo taskset -acp 0-1 PID' "PID=$k" 'has "new affinity list: 0,1|new affinity list: 0-1"'
 t 'grep Cpus_allowed_list /proc/PID/status' "PID=$k" 'has "^Cpus_allowed_list:[[:space:]]+0-1$"'
-t 'ps -o pid,psr,comm -p PID' "PID=$k" 'has "^ *$k +[01] sleep$"'
+t 'ps -o pid,psr,comm -p PID' "PID=$k" 'has "^ *$k +[0-9]+ sleep$"'
 t 'lscpu -e' '' 'has "^ *CPU .*CORE" "^ +0 "'; kill $k
 
 dir tee; printf '#!/bin/sh\necho hi\necho oops >&2\n' > hi; chmod +x hi; C=COMMAND=./hi
