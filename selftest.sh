@@ -64,7 +64,7 @@ host() { # never runs a command from the data file and never calls sudo: only TO
   done < <(rows)
 }
 TOTAL=$(rows | wc -l)
-trap 'echo "# STOPPED early: commands not listed above were not run" | tee -a "$REPORT" >&2; exit 130' INT TERM
+trap 's="# STOPPED early: commands not listed above were not run"; echo "$s" >> "$REPORT"; echo "$s" >&2; exit 130' INT TERM
 case $1 in
   --inside) [ -f /.dockerenv ] || { echo 'Refusing: not inside a container'; exit 2; }; inside; exit;;
   --host) echo "# bashpedia selftest $(date '+%F %R') mode=host" > "$REPORT"; host >> "$REPORT";;
@@ -75,6 +75,6 @@ case $1 in
     docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop less gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli docker-compose systemd rsync psmisc lsof bind9-dnsutils cron vim tmux; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
     docker network disconnect bridge $C; docker exec $C bash /bp/selftest.sh --inside >> "$REPORT" & wait $!;;
 esac
-awk -F'\t' -v total="$TOTAL" '$1 == "FAIL" { f++ } $1 == "SKIP" { s++ } $1 == "MISSING" { m += $3 }
-  END { printf "# OK %d FAIL %d SKIP %d MISSING %d (total %d)\n", total - f - s - m, f, s, m, total; exit f > 0 }' "$REPORT" | tee -a "$REPORT"
-exit "${PIPESTATUS[0]}"
+s=$(awk -F'\t' -v total="$TOTAL" '$1 == "FAIL" { f++ } $1 == "SKIP" { s++ } $1 == "MISSING" { m += $3 }
+  END { printf "# OK %d FAIL %d SKIP %d MISSING %d (total %d)\n", total - f - s - m, f, s, m, total; exit f > 0 }' "$REPORT"); rc=$? # not tee: it is a data tool, so tests stub it
+echo "$s" >> "$REPORT"; echo "$s"; exit $rc
