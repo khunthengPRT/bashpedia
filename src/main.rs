@@ -438,8 +438,8 @@ mod tests {
         let mut names: Vec<_> = cmds.iter().flat_map(|e| placeholders(&e.cmd).into_iter().map(|(i, j)| e.cmd[i..j].to_string())).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "CONTAINER", "CONTAINER_PORT", "DEST", "DEVICE", "DIR", "DOMAIN", "END_PATTERN",
-            "EXT", "FILE", "FILE1", "FILE2", "GATEWAY", "GROUP", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEYWORD",
+        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "COMMAND1", "COMMAND2", "CONTAINER", "CONTAINER_PORT", "DEST", "DEVICE", "DIR", "DOMAIN", "END_PATTERN",
+            "EXT", "FILE", "FILE1", "FILE2", "FILE3", "GATEWAY", "GROUP", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEYWORD",
             "KEY_FILE", "LINK", "LOCAL_PORT", "MAC", "MESSAGE", "NAME", "NEW", "NEW_PATH", "NUMBER", "OLD", "OLD_PATH", "PACKAGE", "PATTERN",
             "PATTERN1", "PATTERN2", "PID", "PID1", "PID2", "PORT", "PREFIX", "REMOTE_PORT", "SERVICE", "SRC", "START_PATTERN", "TARGET", "TEXT",
             "TOKEN", "TYPE", "URL", "USER", "VALUE", "WORD"]);

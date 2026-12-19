@@ -383,3 +383,80 @@ ln	ls -l LINK	Show where a link points
 ln	find DIR -xtype l	Find broken symbolic links
 ln	unlink LINK	Remove a link, not its target
 ln	sudo ln -s /etc/nginx/sites-available/NAME /etc/nginx/sites-enabled/	Enable an nginx site
+taskset	taskset [-p] [-c] CPU_LIST [COMMAND | PID]  (pin to CPUs; lscpu -e lists them)
+taskset	taskset -c 0 COMMAND	Run a command pinned to CPU 0 only
+taskset	taskset -c 0-3 COMMAND	Run a command on CPUs 0 to 3
+taskset	taskset 0x3 COMMAND	Run a command on the CPUs in a hex mask (0x3 = CPUs 0 and 1)
+taskset	taskset -cp PID	Show a process's CPU affinity: which CPUs it may run on
+taskset	taskset -p PID	Show a process's CPU affinity as a hex mask
+taskset	sudo taskset -cp 2,3 PID	Pin a running process to CPUs 2 and 3
+taskset	sudo taskset -acp 0-1 PID	Pin every thread of a running process to CPUs 0 and 1
+taskset	lscpu -e	List CPUs with their core, socket and NUMA node, to choose which to pin
+taskset	ps -o pid,psr,comm -p PID	Show which CPU a process is running on right now
+taskset	grep Cpus_allowed_list /proc/PID/status	Show a process's allowed CPUs without taskset
+tee	COMMAND | tee [-a] FILE...  (show output and save it)
+tee	COMMAND | tee FILE	Show a command's output and save it to a file
+tee	COMMAND | tee -a FILE	Show output and append it to a file
+tee	COMMAND 2>&1 | tee FILE	Save errors too, not just normal output
+tee	COMMAND | tee FILE1 FILE2	Save output to two files at once
+tee	echo 'TEXT' | sudo tee FILE	Write a root-owned file (sudo echo > FILE does not work)
+tee	echo 'TEXT' | sudo tee -a FILE	Append a line to a root-owned file
+tee	echo 'TEXT' | sudo tee FILE > /dev/null	Write a root-owned file without echoing it
+tee	COMMAND | tee FILE | grep 'PATTERN'	Save all output but show only matching lines
+tee	COMMAND | tee "FILE-$(date +%F).log"	Save output to a log file named with today's date
+tee	COMMAND | tee /dev/stderr | wc -l	Show output and count its lines
+tmux	tmux [COMMAND] [-t SESSION]  (inside: Ctrl+B d detach, Ctrl+B % split, Ctrl+B c new window)
+tmux	tmux new -s NAME	Start a named session (Ctrl+B d detaches; it keeps running after you disconnect)
+tmux	tmux new -A -s NAME	Attach to a session, creating it if it does not exist
+tmux	tmux ls	List sessions
+tmux	tmux attach -t NAME	Reattach to a session, e.g. after SSH reconnects
+tmux	tmux new -d -s NAME 'COMMAND'	Run a long command in a background session
+tmux	tmux send-keys -t NAME 'COMMAND' Enter	Type a command into a session from outside
+tmux	tmux capture-pane -p -t NAME	Print what a session's screen shows
+tmux	tmux rename-session -t OLD NEW	Rename a session
+tmux	tmux kill-session -t NAME	End a session and everything in it
+tmux	tmux kill-server	End all sessions
+vim	vim [OPTION]... [FILE]...  (i to type, Esc then :wq save and quit, :q! quit without saving)
+vim	vim FILE	Edit a file (i to type, Esc then :wq to save and quit)
+vim	vim +NUMBER FILE	Open a file at a line number
+vim	vim +/PATTERN FILE	Open a file at the first match of a pattern
+vim	vim -R FILE	Open a file read-only
+vim	vim -O FILE1 FILE2	Open two files side by side
+vim	vim -p FILE1 FILE2	Open files in tabs (gt switches)
+vim	vim -c '%s/OLD/NEW/g | wq' FILE	Replace text in a file from the command line
+vim	COMMAND | vim -	Read a command's output into vim
+vim	vim --clean FILE	Open without your vimrc and plugins
+vim	vim -r FILE	Recover unsaved changes after a crash
+vimdiff	vimdiff FILE1 FILE2 [FILE3]  (]c next change, do get it, dp put it, :qa quit)
+vimdiff	vimdiff FILE1 FILE2	Compare two files side by side with changes highlighted
+vimdiff	vimdiff FILE1 FILE2 FILE3	Compare three files
+vimdiff	vimdiff -o FILE1 FILE2	Compare two files one above the other
+vimdiff	vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2	Compare, ignoring whitespace changes
+vimdiff	vimdiff <(COMMAND1) <(COMMAND2)	Compare the output of two commands
+vimdiff	vimdiff FILE scp://USER@HOST/FILE	Compare a local file with the same file on a server
+vimdiff	git config --global diff.tool vimdiff	Make vimdiff git's diff viewer
+vimdiff	git difftool -y	Review uncommitted changes in vimdiff, file by file
+vimdiff	git config --global merge.tool vimdiff	Make vimdiff git's merge conflict tool
+vimdiff	git mergetool	Resolve merge conflicts in vimdiff
+cron	cron  (system jobs: /etc/crontab and /etc/cron.d need a user column; your own jobs: crontab -e)
+cron	sudo systemctl status cron	Check that the cron service is running
+cron	cat /etc/crontab	Show the system crontab and when the daily, weekly and monthly scripts run
+cron	echo '0 3 * * * root COMMAND' | sudo tee /etc/cron.d/NAME	Run a command as root every day at 03:00
+cron	echo '@reboot root COMMAND' | sudo tee /etc/cron.d/NAME	Run a command at every boot
+cron	echo '*/5 * * * * root COMMAND >> /var/log/NAME.log 2>&1' | sudo tee /etc/cron.d/NAME	Run a command every 5 minutes and log its output
+cron	sudo install -m 755 FILE /etc/cron.daily/NAME	Run a script daily (NAME without a dot, or it is skipped)
+cron	run-parts --test /etc/cron.daily	List the daily scripts that will run
+cron	sudo run-parts -v /etc/cron.daily	Run all daily scripts now
+cron	sudo journalctl -u cron -f	Watch cron start jobs as they run
+cron	sudo systemctl list-timers	List systemd timers, the other way jobs are scheduled
+sysctl	sysctl [-w] NAME[=VALUE]  (huge pages: vm.nr_hugepages, /sys/kernel/mm/transparent_hugepage)
+sysctl	grep -i huge /proc/meminfo	Show huge pages: total, free and page size
+sysctl	sysctl vm.nr_hugepages	Show how many huge pages are reserved
+sysctl	sudo sysctl -w vm.nr_hugepages=NUMBER	Reserve huge pages now (2 MB each on x86)
+sysctl	echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system	Reserve huge pages at every boot
+sysctl	echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages	Reserve 1 GB huge pages (if the CPU supports them)
+sysctl	cat /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages	Show huge pages per NUMA node
+sysctl	sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge	Mount hugetlbfs so programs can map huge pages from files
+sysctl	cat /sys/kernel/mm/transparent_hugepage/enabled	Show the transparent huge pages mode (the one in [brackets])
+sysctl	echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled	Use transparent huge pages only where apps ask (often advised for databases)
+sysctl	sysctl -a | grep huge	List every huge page setting

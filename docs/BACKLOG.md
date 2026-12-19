@@ -20,7 +20,7 @@ Ranked by user value per line of code. Every new row also costs about 1 line in 
 
 ## Decided: per-tool quota
 
-The user chose: at most 10 rows per tool, and grow by adding tools. The 8 tools with 30 rows were cut to 10, and tail, kill, chown, rsync, free, lsof, lsblk, dig, crontab and ln were added (35 tools, 350 rows). Search now falls back to the rows that match the most words, where a placeholder can stand for one missing word.
+The user chose: at most 10 rows per tool, and grow by adding tools. The 8 tools with 30 rows were cut to 10, and tail, kill, chown, rsync, free, lsof, lsblk, dig, crontab and ln were added (35 tools, 350 rows). Then taskset, tee, tmux, vim, vimdiff, cron (system jobs) and huge pages (under sysctl): 42 tools, 420 rows. Search now falls back to the rows that match the most words, where a placeholder can stand for one missing word.
 
 ## Next
 

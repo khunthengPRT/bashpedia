@@ -4,8 +4,8 @@
 #   bash selftest.sh --host    change nothing: check tools and options against --help and man pages only
 DIR=$(cd "$(dirname "$0")" && pwd); TSV=$DIR/commands.tsv; [ -f "$TSV" ] || TSV=$DIR/data/commands.tsv
 REPORT=$HOME/bashpedia-selftest.txt; TAB=$'\t'; FAILRE='unrecognized option|invalid option|unknown option|illegal option|unknown (shorthand )?flag|is not a (git|docker) command|[Uu]sage:'
-declare -A FX=([ARCHIVE]=a [BRANCH]=bp [COMMAND]=true [CONTAINER]=bp [CONTAINER_PORT]=80 [DEST]=e [DEVICE]=/dev/null [DIR]=d [DOMAIN]=localhost
-  [END_PATTERN]=bye [EXT]=txt [FILE]=f.txt [FILE1]=f.txt [FILE2]=g.txt [GATEWAY]=127.0.0.1 [GROUP]=nogroup [HOST]=127.0.0.1 [IP]=127.0.0.1
+declare -A FX=([ARCHIVE]=a [BRANCH]=bp [COMMAND]=true [COMMAND1]=true [COMMAND2]=false [CONTAINER]=bp [CONTAINER_PORT]=80 [DEST]=e [DEVICE]=/dev/null [DIR]=d [DOMAIN]=localhost
+  [END_PATTERN]=bye [EXT]=txt [FILE]=f.txt [FILE1]=f.txt [FILE2]=g.txt [FILE3]=h.txt [GATEWAY]=127.0.0.1 [GROUP]=nogroup [HOST]=127.0.0.1 [IP]=127.0.0.1
   [JUMP_HOST]=127.0.0.1 [HOST_PORT]=8080 [PORT]=8080 [LOCAL_PORT]=8081 [REMOTE_PORT]=8082 [IFACE]=lo [IMAGE]=debian [KEY]=token [KEYWORD]=hello
   [OLD]=hello [PATTERN]=hello [PATTERN1]=hello [START_PATTERN]=hello [TEXT]=hello [WORD]=hello [NEW]=bye [PATTERN2]=bye [KEY_FILE]=key [LINK]=l
   [MAC]=02:00:00:00:00:01 [MESSAGE]=msg [NAME]=bp [NEW_PATH]=h.txt [NUMBER]=1 [OLD_PATH]=f.txt [PACKAGE]=hello [PID]=1 [PID1]=1 [PID2]=1
@@ -72,7 +72,7 @@ case $1 in
     command -v docker > /dev/null && [[ $IMAGE =~ ^(debian|ubuntu) ]] || { echo "Needs Docker and a debian or ubuntu image; or run: bash $0 --host"; exit 2; }
     echo "# bashpedia selftest $(date '+%F %R') mode=container image=$IMAGE" > "$REPORT"; trap 'docker rm -f $C > /dev/null 2>&1' EXIT
     docker run -d --rm --name $C -v "$DIR:/bp:ro" "$IMAGE" sleep 7200 > /dev/null || exit 2
-    docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop less gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli docker-compose systemd rsync psmisc lsof bind9-dnsutils cron; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
+    docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop less gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli docker-compose systemd rsync psmisc lsof bind9-dnsutils cron vim tmux; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
     docker network disconnect bridge $C; docker exec $C bash /bp/selftest.sh --inside >> "$REPORT" & wait $!;;
 esac
 awk -F'\t' -v total="$TOTAL" '$1 == "FAIL" { f++ } $1 == "SKIP" { s++ } $1 == "MISSING" { m += $3 }

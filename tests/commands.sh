@@ -384,7 +384,101 @@ sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled; sudo touch /e
 t 'sudo ln -s /etc/nginx/sites-available/NAME /etc/nginx/sites-enabled/' 'NAME=bp' '[ "$(readlink /etc/nginx/sites-enabled/bp)" = /etc/nginx/sites-available/bp ]'
 sudo rm /etc/nginx/sites-enabled/bp /etc/nginx/sites-available/bp
 
-for tool in find ss systemctl journalctl tar ssh curl df du chmod git grep ps htop iperf3 ip docker apt ufw tail kill chown rsync free lsof lsblk dig crontab ln; do
+dir taskset; sleep 300 & k=$!; c=$(nproc)
+t 'taskset -c 0 COMMAND' 'COMMAND=nproc' '[ "$out" = 1 ]'
+t 'taskset -c 0-3 COMMAND' 'COMMAND=nproc' '[ "$out" = $((c < 4 ? c : 4)) ]'
+t 'taskset 0x3 COMMAND' 'COMMAND=nproc' '[ "$out" = $((c < 2 ? c : 2)) ]'
+t 'taskset -cp PID' "PID=$k" 'has "pid $k.s current affinity list: 0"'
+t 'taskset -p PID' "PID=$k" 'has "current affinity mask: [0-9a-f]+$"'
+t 'sudo taskset -cp 2,3 PID' "PID=$k" 'has "new affinity list: 2,3"'
+t 'sudo taskset -acp 0-1 PID' "PID=$k" 'has "new affinity list: 0,1|new affinity list: 0-1"'
+t 'grep Cpus_allowed_list /proc/PID/status' "PID=$k" 'has "^Cpus_allowed_list:[[:space:]]+0-1$"'
+t 'ps -o pid,psr,comm -p PID' "PID=$k" 'has "^ *$k +[01] sleep$"'
+t 'lscpu -e' '' 'has "^ *CPU .*CORE" "^ +0 "'; kill $k
+
+dir tee; printf '#!/bin/sh\necho hi\necho oops >&2\n' > hi; chmod +x hi; C=COMMAND=./hi
+t 'COMMAND | tee FILE' "$C FILE=o1" '[ "$out" = "oops${IFS:2:1}hi" ] || has ^hi$ && [ "$(cat o1)" = hi ]'
+t 'COMMAND | tee -a FILE' "$C FILE=o1" '[ "$(cat o1 | tr "\n" " ")" = "hi hi " ]'
+t 'COMMAND 2>&1 | tee FILE' "$C FILE=o2" 'grep -q oops o2 && grep -q hi o2'
+t 'COMMAND | tee FILE1 FILE2' "$C FILE1=o3 FILE2=o4" '[ "$(cat o3)" = hi ] && [ "$(cat o4)" = hi ]'
+t "echo 'TEXT' | sudo tee FILE" 'TEXT=hello FILE=/etc/bp-tee' '[ "$out" = hello ] && [ "$(stat -c %U /etc/bp-tee)" = root ]'
+t "echo 'TEXT' | sudo tee -a FILE" 'TEXT=again FILE=/etc/bp-tee' '[ "$(sudo tail -1 /etc/bp-tee)" = again ]'
+t "echo 'TEXT' | sudo tee FILE > /dev/null" 'TEXT=quiet FILE=/etc/bp-tee' '[ -z "$out" ] && [ "$(sudo cat /etc/bp-tee)" = quiet ]'; sudo rm /etc/bp-tee
+t "COMMAND | tee FILE | grep 'PATTERN'" "$C FILE=o5 PATTERN=nomatch" 'no ^hi$ && [ "$(cat o5)" = hi ]'
+t 'COMMAND | tee "FILE-$(date +%F).log"' "$C FILE=run" '[ "$(cat run-$(date +%F).log)" = hi ]'
+t 'COMMAND | tee /dev/stderr | wc -l' "$C" 'has ^hi$ ^1$'
+
+dir tmux; printf '#!/bin/sh\ntouch %s/sent\n' "$PWD" > mk; chmod +x mk; on() { tmux has-session -t "$1" 2> /dev/null; }
+t "tmux new -d -s NAME 'COMMAND'" 'NAME=bpa COMMAND=bash' 'on bpa'
+t 'tmux ls' '' 'has "^bpa: 1 windows"'
+t "tmux send-keys -t NAME 'COMMAND' Enter" "NAME=bpa COMMAND=$PWD/mk" 'sleep 1; [ -e sent ]'
+t 'tmux capture-pane -p -t NAME' 'NAME=bpa' 'has "/mk$"'
+t 'tmux rename-session -t OLD NEW' 'OLD=bpa NEW=bpb' 'on bpb && ! on bpa'
+tmux set -g default-command 'sleep 300' # script sends Ctrl+D when its input ends: a shell would exit
+PTY=1 T=3 t 'tmux new -s NAME' 'NAME=bpc' 'on bpc'
+PTY=1 T=3 t 'tmux new -A -s NAME' 'NAME=bpc' 'on bpc && no "duplicate session"'
+PTY=1 T=3 t 'tmux attach -t NAME' 'NAME=bpc' 'no "can.t find|no sessions|not a terminal"'
+t 'tmux kill-session -t NAME' 'NAME=bpb' '! on bpb && on bpc'
+t 'tmux kill-server' '' '! tmux ls 2> /dev/null'
+
+dir vim; seq 10 > n; echo hello > h; echo left > l; echo right > r; printf '#!/bin/sh\necho piped\n' > p; chmod +x p
+v() { IN=$1 PTY=1 T=10 t "${@:2}"; }
+v 'ihello\033:wq\n' 'vim FILE' 'FILE=new' '[ "$(cat new)" = hello ]'
+v 'dd:wq\n' 'vim +NUMBER FILE' 'NUMBER=3 FILE=n' '! grep -qx 3 n && [ "$(wc -l < n)" = 9 ]'
+v 'dd:wq\n' 'vim +/PATTERN FILE' 'PATTERN=7 FILE=n' '! grep -qx 7 n && [ "$(wc -l < n)" = 8 ]'
+v 'dd:w\n:q!\n' 'vim -R FILE' 'FILE=h' 'has readonly && [ "$(cat h)" = hello ]'
+v ':qa\n' 'vim -O FILE1 FILE2' 'FILE1=l FILE2=r' 'has left right'
+v ':qa\n' 'vim -p FILE1 FILE2' 'FILE1=l FILE2=r' 'has left " r "'
+v '' "vim -c '%s/OLD/NEW/g | wq' FILE" 'OLD=hello NEW=bye FILE=h' '[ "$(cat h)" = bye ]'
+v ':q!\n' 'COMMAND | vim -' 'COMMAND=./p' 'has piped'
+v ':q\n' 'vim --clean FILE' 'FILE=l' 'has left'
+tmux new -d -s bpv "vim $PWD/rf"; sleep 1; tmux send-keys -t bpv 'irecovered' Escape; sleep 6; tmux kill-session -t bpv; sleep 1
+v '\n:wq\n' 'vim -r FILE' 'FILE=rf' '[ "$(cat rf)" = recovered ]'; rm -f .rf.sw?
+
+dir vimdiff; printf 'a\nb\nc\n' > f1; printf 'a\nB\nc\n' > f2; printf 'a\nb\nC\n' > f3; printf 'a  b\n' > w1; printf 'a b\n' > w2
+printf '#!/bin/sh\necho one\n' > c1; printf '#!/bin/sh\necho two\n' > c2; chmod +x c1 c2
+d() { IN=${IN:-':qa!\n'} PTY=1 T=10 t "$@"; }
+d 'vimdiff FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f1" "\"f2" "\[7m[|]"'
+d 'vimdiff FILE1 FILE2 FILE3' 'FILE1=f1 FILE2=f2 FILE3=f3' 'has "\"f3" "\[7m[|]"'
+d 'vimdiff -o FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f2" && no "\[7m[|]"'
+d "vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2" 'FILE1=w1 FILE2=w2' 'has w1 w2 && no "E[0-9]+:"'
+d 'vimdiff <(COMMAND1) <(COMMAND2)' "COMMAND1=./c1 COMMAND2=./c2" 'has one two'
+echo local > x.txt; sudo -u bp sh -c 'echo remote > ~/x.txt'
+d 'vimdiff FILE scp://USER@HOST/FILE' 'FILE=x.txt USER=bp HOST=localhost' 'has local remote'
+git init -q g; cd g; echo 1 > f; git add f; git commit -qm 1; echo 2 > f
+t 'git config --global diff.tool vimdiff' '' '[ "$(git config --global diff.tool)" = vimdiff ]'
+d 'git difftool -y' '' 'has "^ *1 .*2|1 +.*2"'
+t 'git config --global merge.tool vimdiff' '' '[ "$(git config --global merge.tool)" = vimdiff ]'
+git commit -qam 2; git switch -qc other HEAD~1; echo 3 > f; git commit -qam 3; git merge -q main > /dev/null 2>&1
+IN='\n:qa!\nn\n' d 'git mergetool' '' 'has "Merging:" "f"'; git merge --abort; cd ..
+
+dir cron; printf '#!/bin/sh\ntouch /tmp/bp-cron-ran\n' > job; chmod +x job; c() { [ "$(cat "/etc/cron.d/$1")" = "$2" ]; }
+t 'sudo systemctl status cron' '' 'has "active \(running\)"'
+t 'cat /etc/crontab' '' 'has "run-parts.*/etc/cron.daily"'
+t "echo '0 3 * * * root COMMAND' | sudo tee /etc/cron.d/NAME" 'COMMAND=true NAME=bp1' 'c bp1 "0 3 * * * root true"'
+t "echo '@reboot root COMMAND' | sudo tee /etc/cron.d/NAME" 'COMMAND=true NAME=bp2' 'c bp2 "@reboot root true"'
+t "echo '*/5 * * * * root COMMAND >> /var/log/NAME.log 2>&1' | sudo tee /etc/cron.d/NAME" 'COMMAND=true NAME=bp3' 'c bp3 "*/5 * * * * root true >> /var/log/bp3.log 2>&1"'
+t 'sudo install -m 755 FILE /etc/cron.daily/NAME' 'FILE=job NAME=bpjob' '[ "$(stat -c %a:%U /etc/cron.daily/bpjob)" = 755:root ]'
+t 'run-parts --test /etc/cron.daily' '' 'has "^/etc/cron.daily/bpjob$"'
+T=300 t 'sudo run-parts -v /etc/cron.daily' '' '[ -e /tmp/bp-cron-ran ]'
+live 'sudo journalctl -u cron -f' '' 'has cron'
+t 'sudo systemctl list-timers' '' 'has "timers listed"'
+sudo rm -f /etc/cron.d/bp1 /etc/cron.d/bp2 /etc/cron.d/bp3 /etc/cron.daily/bpjob /tmp/bp-cron-ran
+
+dir sysctl
+t 'grep -i huge /proc/meminfo' '' 'has "^HugePages_Total:" "^Hugepagesize:"'
+t 'sysctl vm.nr_hugepages' '' 'has "^vm.nr_hugepages = [0-9]+$"'
+t 'sudo sysctl -w vm.nr_hugepages=NUMBER' 'NUMBER=4' '[ "$out" = "vm.nr_hugepages = 4" ]'
+t "echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system" 'NUMBER=2' 'has "90-hugepages.conf" && [ "$(sysctl -n vm.nr_hugepages)" -le 2 ]'
+sudo rm /etc/sysctl.d/90-hugepages.conf
+t 'echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages' 'NUMBER=0' '[ "$out" = 0 ]'
+t 'cat /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages' '' 'has "^[0-9]+$"'
+t 'sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge' '' 'findmnt -t hugetlbfs /mnt/huge > /dev/null'; sudo umount /mnt/huge
+t 'cat /sys/kernel/mm/transparent_hugepage/enabled' '' 'has "\[(always|madvise|never)\]"'
+t 'echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled' '' '[ "$out" = madvise ] && grep -q "\[madvise\]" /sys/kernel/mm/transparent_hugepage/enabled'
+t 'sysctl -a | grep huge' '' 'has "^vm.nr_hugepages = "'; sudo sysctl -qw vm.nr_hugepages=0
+
+for tool in find ss systemctl journalctl tar ssh curl df du chmod git grep ps htop iperf3 ip docker apt ufw tail kill chown rsync free lsof lsblk dig crontab ln taskset tee tmux vim vimdiff cron sysctl; do
   missed=$(awk -F'\t' -v t=$tool 'NF == 3 && $1 == t { print $2 }' "$HERE/../data/commands.tsv" | grep -vxFf <(printf %s "$TESTED"))
   [ -z "$missed" ] || { FAILED=1; echo "::error::never tested: $missed"; }
 done
