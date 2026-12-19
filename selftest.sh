@@ -4,12 +4,12 @@
 #   bash selftest.sh --host    change nothing: check tools and options against --help and man pages only
 DIR=$(cd "$(dirname "$0")" && pwd); TSV=$DIR/commands.tsv; [ -f "$TSV" ] || TSV=$DIR/data/commands.tsv
 REPORT=$HOME/bashpedia-selftest.txt; TAB=$'\t'; FAILRE='unrecognized option|invalid option|unknown option|illegal option|unknown (shorthand )?flag|is not a (git|docker) command|[Uu]sage:'
-declare -A FX=([ARCHIVE]=a [BRANCH]=bp [COMMAND]=true [COMMIT]=HEAD [CONTAINER]=bp [CONTAINER_PORT]=80 [DIR]=d [END_PATTERN]=bye [EXT]=txt
-  [FILE]=f.txt [FILE1]=f.txt [FILE2]=g.txt [GATEWAY]=127.0.0.1 [HOST]=127.0.0.1 [IP]=127.0.0.1 [JUMP_HOST]=127.0.0.1 [HOST_PORT]=8080 [PORT]=8080
-  [LOCAL_PORT]=8081 [REMOTE_PORT]=8082 [IFACE]=lo [IMAGE]=debian [KEY]=token [KEYWORD]=hello [OLD]=hello [PATTERN]=hello [PATTERN1]=hello
-  [START_PATTERN]=hello [TEXT]=hello [WORD]=hello [NEW]=bye [PATTERN2]=bye [KEY_FILE]=key [MAC]=02:00:00:00:00:01 [MESSAGE]=msg [NAME]=bp
-  [NETWORK]=10.98.0.0 [NEW_PATH]=h.txt [NUMBER]=1 [OLD_PATH]=f.txt [PACKAGE]=hello [PATTERNS_FILE]=pats [PID]=1 [PID1]=1 [PID2]=1
-  [PROFILE]=OpenSSH [SERVICE]=ssh [TOKEN]=abc [TYPE]=ext4 [URL]=http://127.0.0.1:9/ [USER]=root [VALUE]=x [VERSION]=1.0)
+declare -A FX=([ARCHIVE]=a [BRANCH]=bp [COMMAND]=true [COMMAND1]=true [COMMAND2]=false [CONTAINER]=bp [CONTAINER_PORT]=80 [DEST]=e [DEVICE]=/dev/null [DIR]=d [DOMAIN]=localhost
+  [END_PATTERN]=bye [EXT]=txt [FILE]=f.txt [FILE1]=f.txt [FILE2]=g.txt [FILE3]=h.txt [GATEWAY]=127.0.0.1 [GROUP]=nogroup [HOST]=127.0.0.1 [IP]=127.0.0.1
+  [JUMP_HOST]=127.0.0.1 [HOST_PORT]=8080 [PORT]=8080 [LOCAL_PORT]=8081 [REMOTE_PORT]=8082 [IFACE]=lo [IMAGE]=debian [KEY]=token [KEYWORD]=hello
+  [OLD]=hello [PATTERN]=hello [PATTERN1]=hello [START_PATTERN]=hello [TEXT]=hello [WORD]=hello [NEW]=bye [PATTERN2]=bye [KEY_FILE]=key [LINK]=l
+  [MAC]=02:00:00:00:00:01 [MESSAGE]=msg [NAME]=bp [NEW_PATH]=h.txt [NUMBER]=1 [OLD_PATH]=f.txt [PACKAGE]=hello [PID]=1 [PID1]=1 [PID2]=1
+  [PREFIX]=8 [SERVICE]=ssh [SRC]=d [TARGET]=f.txt [TOKEN]=abc [TYPE]=ext4 [URL]=http://127.0.0.1:9/ [USER]=nobody [VALUE]=x)
 rows() { awk -F'\t' 'NF == 3' "$TSV"; }
 line() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$(grep -v '^WARNING: apt does not' <<< "$4" | grep -m1 . | cut -c1-200)"; }
 fill() { # placeholders as in the app: a run of A-Z 0-9 _ that starts with A-Z, 2+ chars, not after -, not a literal
@@ -23,7 +23,8 @@ fill() { # placeholders as in the app: a run of A-Z 0-9 _ that starts with A-Z, 
   echo "$out$c"
 }
 inside() { # in the container, as root: run every command against fresh fixtures
-  echo "127.0.0.1 $(hostname)" >> /etc/hosts; export TERM=xterm LINES=40 COLUMNS=120; mkdir -p /fx/d && cd /fx && printf 'hello world\nbye\n' | tee f.txt f.txt... d/f.txt > g.txt && echo hello > pats && echo k > key
+  echo "127.0.0.1 $(hostname)" >> /etc/hosts; export TERM=xterm LINES=40 COLUMNS=120; mkdir -p /fx/d && cd /fx && printf 'hello world\nbye\n' | tee f.txt f.txt... d/f.txt > g.txt && echo k > key && ln -s f.txt l
+  setpriv --reuid=nobody --regid=nogroup --clear-groups sleep 7200 > /dev/null 2>&1 &
   tar -czf a.tar.gz d; cp a.tar.gz a; tar -cf a.tar d; tar -cJf a.tar.xz d 2> /dev/null
   git config --global user.name bp; git config --global user.email bp@example.com; git init -q . && git checkout -q -b main && git add -A && git commit -qm init
   local n=0 tool cmd desc out rc s
@@ -63,7 +64,7 @@ host() { # never runs a command from the data file and never calls sudo: only TO
   done < <(rows)
 }
 TOTAL=$(rows | wc -l)
-trap 'echo "# STOPPED early: commands not listed above were not run" | tee -a "$REPORT" >&2; exit 130' INT TERM
+trap 's="# STOPPED early: commands not listed above were not run"; echo "$s" >> "$REPORT"; echo "$s" >&2; exit 130' INT TERM
 case $1 in
   --inside) [ -f /.dockerenv ] || { echo 'Refusing: not inside a container'; exit 2; }; inside; exit;;
   --host) echo "# bashpedia selftest $(date '+%F %R') mode=host" > "$REPORT"; host >> "$REPORT";;
@@ -71,9 +72,9 @@ case $1 in
     command -v docker > /dev/null && [[ $IMAGE =~ ^(debian|ubuntu) ]] || { echo "Needs Docker and a debian or ubuntu image; or run: bash $0 --host"; exit 2; }
     echo "# bashpedia selftest $(date '+%F %R') mode=container image=$IMAGE" > "$REPORT"; trap 'docker rm -f $C > /dev/null 2>&1' EXIT
     docker run -d --rm --name $C -v "$DIR:/bp:ro" "$IMAGE" sleep 7200 > /dev/null || exit 2
-    docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop less gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli docker-compose systemd; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
+    docker exec $C sh -c 'apt-get update -q > /dev/null; for p in sudo procps htop less gawk sed grep findutils tar xz-utils curl git openssh-client iproute2 net-tools iputils-ping iperf3 ufw docker-cli docker-compose systemd rsync psmisc lsof bind9-dnsutils cron vim tmux; do DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends $p > /dev/null 2>&1; done' >&2 & wait $!
     docker network disconnect bridge $C; docker exec $C bash /bp/selftest.sh --inside >> "$REPORT" & wait $!;;
 esac
-awk -F'\t' -v total="$TOTAL" '$1 == "FAIL" { f++ } $1 == "SKIP" { s++ } $1 == "MISSING" { m += $3 }
-  END { printf "# OK %d FAIL %d SKIP %d MISSING %d (total %d)\n", total - f - s - m, f, s, m, total; exit f > 0 }' "$REPORT" | tee -a "$REPORT"
-exit "${PIPESTATUS[0]}"
+s=$(awk -F'\t' -v total="$TOTAL" '$1 == "FAIL" { f++ } $1 == "SKIP" { s++ } $1 == "MISSING" { m += $3 }
+  END { printf "# OK %d FAIL %d SKIP %d MISSING %d (total %d)\n", total - f - s - m, f, s, m, total; exit f > 0 }' "$REPORT"); rc=$? # not tee: it is a data tool, so tests stub it
+echo "$s" >> "$REPORT"; echo "$s"; exit $rc

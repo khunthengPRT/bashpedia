@@ -1,6 +1,6 @@
 # Bashpedia
 
-Ctrl+R for bash: fuzzy-search your history from every terminal, your saved commands, and a built-in dictionary of 410 common Linux commands with their syntax. Selecting a command puts it on the prompt; it never runs it.
+Ctrl+R for bash: fuzzy-search your history from every terminal, your saved commands, and a built-in dictionary of 420 common Linux commands with their syntax. Selecting a command puts it on the prompt; it never runs it.
 
 ## Build on Ubuntu
 
@@ -30,7 +30,7 @@ docker build --target dist --output dist . && sh dist/install.sh   # install the
 Which built-in commands fail on your system? Start one of these, walk away, then read `~/bashpedia-selftest.txt` (one `FAIL`, `SKIP` or `MISSING` line per problem, a summary last):
 
 ```bash
-bash dist/selftest.sh            # runs all 410 in a throwaway, offline Docker container of your distro (or: ubuntu:22.04, debian:12...)
+bash dist/selftest.sh            # runs all 420 in a throwaway, offline Docker container of your distro (or: ubuntu:22.04, debian:12...)
 bash dist/selftest.sh --host     # changes nothing: checks each tool and option against its --help and man page
 ```
 

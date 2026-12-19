@@ -200,18 +200,24 @@ fn toggle(path: &Path, e: &Entry) -> io::Result<()> {
 }
 
 /// Entries matching every word of the query with their matched chars: best score first, then most used.
+/// If none matches every word, the 10 best matching the most words; a built-in with a placeholder (it may stand
+/// for the missing word) goes first, so "restart nginx" finds `sudo systemctl restart SERVICE`.
 fn rank<'a>(entries: &'a [Entry], query: &str) -> Vec<(&'a Entry, Vec<usize>)> {
     let query = lower(query);
     let terms: Vec<_> = query.split_whitespace().collect();
-    let mut hits: Vec<_> = entries.iter().filter(|e| !e.gone.get()).filter_map(|e| {
-        let (mut total, mut marks) = (0, vec![]);
-        for t in &terms { let (score, m) = e.score(t)?; total += score; marks.extend(m); }
-        Some((total, e, marks))
+    let mut hits: Vec<_> = entries.iter().filter(|e| !e.gone.get()).map(|e| {
+        let found: Vec<_> = terms.iter().filter_map(|t| e.score(t)).collect();
+        let blank = !e.tool.is_empty() && !placeholders(&e.cmd).is_empty();
+        (found.len(), blank, found.iter().map(|f| f.0).sum::<u32>(), e, found.into_iter().flat_map(|f| f.1).collect())
     }).collect();
+    let most = hits.iter().map(|h| h.0).max().unwrap_or(0);
+    hits.retain(|h| h.0 == most && (most > 0 || terms.is_empty()));
     // Use counts only break ties, in buckets (never, 1-2, 3-6, 7-14 runs...), so a recent command still beats an old habit
     let uses = |e: &Entry| if terms.is_empty() { 0 } else { (e.uses + 1).ilog2() };
-    hits.sort_by_key(|h| Reverse((h.0, uses(h.1))));
-    hits.into_iter().map(|h| (h.1, h.2)).collect()
+    let all = most == terms.len();
+    hits.sort_by_key(|h| Reverse((!all && h.1, h.2, uses(h.3))));
+    hits.truncate(if all { usize::MAX } else { 10 });
+    hits.into_iter().map(|h| (h.3, h.4)).collect()
 }
 
 /// Restores the terminal when dropped, even on panic.
@@ -384,13 +390,10 @@ mod tests {
     fn cmds(hits: Vec<(&Entry, Vec<usize>)>) -> Vec<&str> { hits.into_iter().map(|h| h.0.cmd.as_str()).collect() }
 
     #[test]
-    fn every_tool_has_one_syntax_row_and_ten_or_thirty_commands() {
+    fn every_tool_has_one_syntax_row_and_ten_commands() {
         let (syntax, cmds) = bookmarks();
-        for s in &syntax {
-            let n = if ["git", "ip", "ufw", "grep", "htop", "ps", "apt", "iperf3"].contains(&s.tool.as_str()) { 30 } else { 10 };
-            assert_eq!(cmds.iter().filter(|c| c.tool == s.tool).count(), n, "{}", s.tool);
-        }
-        assert_eq!(cmds.len(), syntax.len() * 10 + 8 * 20);
+        assert_eq!(cmds.len(), syntax.len() * 10);
+        for s in &syntax { assert_eq!(cmds.iter().filter(|c| c.tool == s.tool).count(), 10, "{}", s.tool); }
         assert_eq!(cmds.iter().map(|c| &c.cmd).collect::<HashSet<_>>().len(), cmds.len());
     }
 
@@ -402,6 +405,12 @@ mod tests {
         assert_eq!(rank(&cmds, "dkr")[0].0.tool, "docker");
         assert_eq!(rank(&cmds, "zombie")[0].0.tool, "ps");
         assert!(rank(&cmds, "qqqq").is_empty());
+        // nothing matches every word: the rows matching the most words, a placeholder standing for one
+        assert_eq!(rank(&cmds, "restart nginx")[0].0.cmd, "sudo systemctl restart SERVICE");
+        assert_eq!(rank(&cmds, "who is on port 80")[0].0.cmd, "sudo ss -tlnp 'sport = :PORT'");
+        assert!(rank(&cmds, "kill process")[..3].iter().all(|e| e.0.tool == "kill"));
+        assert_eq!(rank(&cmds, "symlink").len(), 1);
+        assert!(rank(&cmds, "xyzzy file").len() <= 10);
     }
 
     #[test]
@@ -429,11 +438,11 @@ mod tests {
         let mut names: Vec<_> = cmds.iter().flat_map(|e| placeholders(&e.cmd).into_iter().map(|(i, j)| e.cmd[i..j].to_string())).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "COMMIT", "CONTAINER", "CONTAINER_PORT", "DIR", "END_PATTERN", "EXT", "FILE",
-            "FILE1", "FILE2", "GATEWAY", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEYWORD", "KEY_FILE", "LOCAL_PORT",
-            "MAC", "MESSAGE", "NAME", "NETWORK", "NEW", "NEW_PATH", "NUMBER", "OLD", "OLD_PATH", "PACKAGE", "PATTERN", "PATTERN1", "PATTERN2",
-            "PATTERNS_FILE", "PID", "PID1", "PID2", "PORT", "PROFILE", "REMOTE_PORT", "SERVICE", "START_PATTERN", "TEXT", "TOKEN", "TYPE",
-            "URL", "USER", "VALUE", "VERSION", "WORD"]);
+        assert_eq!(names, ["ARCHIVE", "BRANCH", "COMMAND", "COMMAND1", "COMMAND2", "CONTAINER", "CONTAINER_PORT", "DEST", "DEVICE", "DIR", "DOMAIN", "END_PATTERN",
+            "EXT", "FILE", "FILE1", "FILE2", "FILE3", "GATEWAY", "GROUP", "HOST", "HOST_PORT", "IFACE", "IMAGE", "IP", "JUMP_HOST", "KEY", "KEYWORD",
+            "KEY_FILE", "LINK", "LOCAL_PORT", "MAC", "MESSAGE", "NAME", "NEW", "NEW_PATH", "NUMBER", "OLD", "OLD_PATH", "PACKAGE", "PATTERN",
+            "PATTERN1", "PATTERN2", "PID", "PID1", "PID2", "PORT", "PREFIX", "REMOTE_PORT", "SERVICE", "SRC", "START_PATTERN", "TARGET", "TEXT",
+            "TOKEN", "TYPE", "URL", "USER", "VALUE", "WORD"]);
         let names = |cmd: &str| placeholders(cmd).into_iter().map(|(i, j)| cmd[i..j].to_string()).collect::<Vec<_>>();
         assert_eq!(names("awk 'NR>=10 && NR<=20' FILE"), ["FILE"]);
         assert!(names("top -o %MEM").is_empty() && names("git reset --soft HEAD~1").is_empty() && names("curl -LO URL") == ["URL"]);

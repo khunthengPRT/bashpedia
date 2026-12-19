@@ -9,26 +9,6 @@ grep	grep -w 'WORD' FILE	Match whole words only
 grep	grep -E 'PATTERN1|PATTERN2' FILE	Match any of several patterns (extended regex)
 grep	grep -o 'PATTERN' FILE	Print only the matching text, not the whole line
 grep	grep -rn --include='*.EXT' 'PATTERN' DIR	Search only files with a given extension
-grep	grep -n 'PATTERN' FILE	Show line numbers
-grep	grep -A 3 'PATTERN' FILE	Show 3 lines after each match
-grep	grep -B 3 'PATTERN' FILE	Show 3 lines before each match
-grep	grep -F 'TEXT' FILE	Search fixed text, no regex (faster, no escaping)
-grep	grep -x 'TEXT' FILE	Match whole lines only
-grep	grep -L 'PATTERN' FILE...	List files that do NOT match
-grep	grep -m 1 'PATTERN' FILE	Stop after the first match
-grep	grep -q 'PATTERN' FILE && echo found	Test for a match in a script, printing nothing
-grep	grep -s 'PATTERN' FILE...	Hide errors about missing or unreadable files
-grep	grep -h 'PATTERN' FILE...	Hide file names in the output
-grep	grep -e 'PATTERN1' -e 'PATTERN2' FILE	Match any of several patterns
-grep	grep -f PATTERNS_FILE FILE	Read patterns from a file, one per line
-grep	grep -P '\d{3}-\d{4}' FILE	Use Perl regex (\d, lookahead)
-grep	grep -oP '(?<=KEY=)\S+' FILE	Print only the value after a key
-grep	grep -rn --exclude-dir=node_modules 'PATTERN' DIR	Search recursively, skipping a folder
-grep	grep -rI 'PATTERN' DIR	Search recursively, skipping binary files
-grep	grep -v '^#' FILE | grep -v '^$'	Show a config file without comments or blank lines
-grep	grep -c '' FILE	Count the lines of a file
-grep	grep -z 'PATTERN' FILE	Treat the file as one record (NUL-separated lines)
-grep	grep --color=always 'PATTERN' FILE | less -R	Keep match colors when paging
 awk	awk [-F SEP] 'CONDITION { ACTION }' [FILE]...
 awk	awk '{print $1}' FILE	Print the first column
 awk	awk -F, '{print $1, $3}' FILE	Print columns 1 and 3 of a simple CSV file (no quoted commas)
@@ -73,26 +53,6 @@ htop	htop -F NAME	Show only processes matching a name
 htop	htop -d 10	Refresh every second (unit: 0.1 s)
 htop	htop --readonly	View only, with killing and renicing disabled
 htop	htop --sort-key help	List the columns you can sort by
-htop	htop -C	Monochrome mode, for terminals without color
-htop	htop -u "$(whoami)"	Show only your own processes
-htop	htop -M	Disable the mouse
-htop	htop -n 10	Exit after 10 refreshes
-htop	htop -t -u USER	Show one user's processes as a tree
-htop	htop -s PERCENT_MEM -t	Tree view, sorted by memory use
-htop	htop -d 50	Refresh every 5 seconds, to save CPU
-htop	htop -s PERCENT_CPU -d 5	Sort by CPU with fast refresh, to catch short spikes
-htop	htop --tree --readonly	Safe tree view: no killing or renicing
-htop	htop -u www-data	Show the web server's processes (Debian)
-htop	htop -F python -t	Find a program and show its child processes
-htop	htop -u root	Show only root's processes
-htop	htop -p $(pgrep -d, NAME)	Watch every process of a program by name
-htop	htop -p $$	Watch the current shell
-htop	htop --no-color	Disable colors
-htop	htop --no-mouse -t	Tree view with the mouse disabled
-htop	htop --help	List all options
-htop	htop --version	Show the version
-htop	sudo htop	Run as root, to kill or renice any process
-htop	htop --highlight-changes=5	Highlight values that changed in the last 5 seconds
 pgrep	pgrep [OPTION]... PATTERN
 pgrep	pgrep -a NAME	Find processes by name, with PID and command line
 pgrep	pgrep -f 'PATTERN'	Find PIDs by searching the full command line
@@ -115,28 +75,8 @@ ps	ps -fu USER	List one user's processes
 ps	ps -C NAME -o pid,etime,args	Show how long a program has been running
 ps	ps -T -p PID	List the threads of a process
 ps	ps -eo pid,ppid,stat,comm | awk 'NR==1 || $3 ~ /^Z/'	Find zombie processes
-ps	ps -o pid,ppid,user,%cpu,%mem,etime,args -p PID	Show chosen details of one process
-ps	ps -eo pid,user,%mem,rss,comm --sort=-rss | head	Top processes by memory in KiB
-ps	ps -eo pid,etime,comm --sort=-etime | head	Longest-running processes
-ps	ps -o ppid= -p PID	Print the parent PID of a process
-ps	ps -o lstart= -p PID	Show when a process started
-ps	ps -o etimes= -p PID	Show how many seconds a process has run
-ps	ps -o args= -p PID	Show the full command line of a process
-ps	ps --ppid PID	List the children of a process
-ps	ps -u USER -o pid,%cpu,%mem,args	Show one user's processes with their use
-ps	ps -U root -u root u	List processes running as root
-ps	ps -eLf	List every thread
-ps	ps -eo nlwp,pid,comm --sort=-nlwp | head	Processes with the most threads
-ps	ps -eo stat,pid,comm | grep '^D'	Find processes stuck waiting on disk (state D)
-ps	ps -eo pid,ni,comm --sort=ni	Show the priority (nice value) of processes
-ps	ps -eo pid,tty,comm | grep pts	List processes started from terminals
-ps	ps -p PID > /dev/null && echo running	Check if a process is running, in a script
-ps	ps -eo psr,pid,comm	Show which CPU core each process last ran on
-ps	ps -eo pid,wchan:20,comm	Show what each process is waiting for
-ps	ps aux | grep -i 'NAME' | grep -v grep	Find a process by part of its name
-ps	ps -e --no-headers | wc -l	Count running processes
 apt	apt [OPTION]... COMMAND [PACKAGE]...
-apt	sudo apt update	Download the latest package lists
+apt	sudo apt update	Refresh the package lists (before installing or upgrading packages)
 apt	sudo apt upgrade	Upgrade all installed packages
 apt	sudo apt install PACKAGE	Install a package
 apt	sudo apt remove PACKAGE	Uninstall a package, keeping its config files
@@ -146,26 +86,6 @@ apt	apt search KEYWORD	Search packages by name and description
 apt	apt show PACKAGE	Show a package's version, size and description
 apt	apt list --installed	List installed packages
 apt	apt list --upgradable	List packages with an update waiting
-apt	sudo apt full-upgrade	Upgrade, removing packages if needed (new kernels)
-apt	sudo apt update && sudo apt upgrade -y	Update everything in one go
-apt	sudo apt install -y PACKAGE	Install without asking for confirmation
-apt	sudo apt install --no-install-recommends PACKAGE	Install without recommended extras
-apt	sudo apt install ./FILE.deb	Install a downloaded .deb file with its dependencies
-apt	sudo apt install PACKAGE=VERSION	Install a specific version
-apt	sudo apt install --only-upgrade PACKAGE	Upgrade one package only
-apt	sudo apt install --reinstall PACKAGE	Reinstall a package
-apt	apt policy PACKAGE	Show installed and available versions, and their source
-apt	apt-cache madison PACKAGE	List every available version of a package
-apt	apt depends PACKAGE	Show what a package needs
-apt	apt rdepends PACKAGE	Show what needs a package
-apt	apt list --installed | grep KEYWORD	Check whether a package is installed
-apt	dpkg -L PACKAGE	List the files a package installed
-apt	dpkg -S FILE	Find which package owns a file (give its full path)
-apt	apt changelog PACKAGE	Show a package's change log
-apt	sudo apt-mark hold PACKAGE	Stop a package from being upgraded (unhold undoes it)
-apt	apt-mark showmanual	List packages you installed yourself
-apt	sudo apt clean	Delete downloaded package files to free disk space
-apt	sudo apt --fix-broken install	Repair broken or missing dependencies
 docker	docker [OPTIONS] COMMAND [ARG]...
 docker	docker ps -a	List all containers, including stopped ones
 docker	docker run --rm -it IMAGE sh	Start a temporary container with a shell
@@ -188,26 +108,6 @@ ufw	sudo ufw allow from IP to any port PORT proto tcp	Open a port to one address
 ufw	sudo ufw prepend deny from IP	Block an address, ahead of any rule that allows it
 ufw	sudo ufw limit 22/tcp	Slow down SSH brute-force attacks
 ufw	sudo ufw default deny incoming	Block all incoming traffic by default
-ufw	sudo ufw allow ssh	Allow SSH by service name (port 22)
-ufw	sudo ufw app list	List application profiles (Nginx, OpenSSH...)
-ufw	sudo ufw app info PROFILE	Show which ports a profile opens
-ufw	sudo ufw allow 'Nginx Full'	Allow HTTP and HTTPS for Nginx
-ufw	sudo ufw allow 80,443/tcp	Open several ports at once
-ufw	sudo ufw allow 6000:6007/tcp	Open a range of ports
-ufw	sudo ufw allow from IP/24	Allow a whole subnet
-ufw	sudo ufw deny PORT	Block a port
-ufw	sudo ufw reject PORT	Refuse a port and tell the sender
-ufw	sudo ufw delete allow PORT	Delete a rule by repeating it
-ufw	sudo ufw allow in on IFACE to any port PORT	Open a port on one interface only
-ufw	sudo ufw default allow outgoing	Allow all outgoing traffic by default
-ufw	sudo ufw default deny outgoing	Block all outgoing traffic by default
-ufw	sudo ufw insert 1 deny from IP	Put a rule first in the list
-ufw	sudo ufw --dry-run allow PORT	Show what a rule would change, without applying it
-ufw	sudo ufw show added	List the rules you added, as commands
-ufw	sudo ufw show listening	Show listening ports and the rules that match them
-ufw	sudo ufw logging on	Log blocked packets to /var/log/ufw.log
-ufw	sudo ufw reload	Reload the rules
-ufw	sudo ufw reset	Delete every rule and turn the firewall off
 ip	ip [OPTION]... OBJECT COMMAND
 ip	ip -br a	List interfaces and IP addresses, short form
 ip	ip a show dev IFACE	Show the addresses of one interface
@@ -215,31 +115,11 @@ ip	ip route	Show the routing table and default gateway
 ip	ip route get IP	Show which route is used to reach an address
 ip	sudo ip link set IFACE up	Turn an interface on
 ip	sudo ip link set IFACE down	Turn an interface off
-ip	sudo ip addr add IP/24 dev IFACE	Add an IP address to an interface
-ip	sudo ip addr del IP/24 dev IFACE	Remove an IP address from an interface
+ip	sudo ip addr add IP/PREFIX dev IFACE	Add an IP address to an interface
+ip	sudo ip addr del IP/PREFIX dev IFACE	Remove an IP address from an interface
 ip	sudo ip route replace default via GATEWAY	Set or change the default gateway
 ip	ip neigh	Show neighbours (the ARP table)
-ip	ip -br link	List interfaces and their state, short form
-ip	ip -4 a	Show IPv4 addresses only
-ip	ip -6 a	Show IPv6 addresses only
-ip	ip -s link show IFACE	Show traffic and error counters of an interface
-ip	ip -c a	Show addresses in color
-ip	ip -j a	Show addresses as JSON, for scripts
-ip	ip route show default	Show only the default gateway
-ip	sudo ip route add NETWORK/24 via GATEWAY	Route a network through a gateway
-ip	sudo ip route del NETWORK/24	Remove a route
-ip	ip -6 route	Show the IPv6 routing table
-ip	sudo ip neigh flush dev IFACE	Clear the ARP cache of an interface
-ip	sudo ip link set IFACE mtu 1400	Change the MTU of an interface
-ip	ip link show type bridge	List bridge interfaces
-ip	sudo ip link add NAME type dummy	Create a virtual dummy interface
-ip	sudo ip link del NAME	Delete a virtual interface
-ip	sudo ip addr flush dev IFACE	Remove every address from an interface
-ip	ip netns list	List network namespaces
-ip	sudo ip netns exec NAME ip a	Run a command inside a network namespace
-ip	ip monitor	Watch address, link and route changes live
-ip	ip maddr	Show multicast addresses
-ifconfig	ifconfig [-a] [IFACE] [OPTION]...
+ifconfig	ifconfig [-a] [IFACE] [OPTION]...  (sudo apt install net-tools)
 ifconfig	/sbin/ifconfig	Show active interfaces and IP addresses
 ifconfig	/sbin/ifconfig -a	Show all interfaces, including those that are down
 ifconfig	/sbin/ifconfig IFACE	Show one interface
@@ -249,7 +129,7 @@ ifconfig	sudo ifconfig IFACE down	Turn an interface off
 ifconfig	sudo ifconfig IFACE IP netmask 255.255.255.0	Set an IP address
 ifconfig	sudo ifconfig IFACE:0 IP netmask 255.255.255.0	Add a second IP address
 ifconfig	sudo ifconfig IFACE mtu 1400	Set the maximum packet size (MTU)
-ifconfig	sudo ifconfig IFACE hw ether MAC	Change the MAC address
+ifconfig	sudo ifconfig IFACE hw ether MAC	Change the MAC address (turn the interface down first)
 ping	ping [OPTION]... HOST
 ping	ping -c 4 HOST	Send 4 pings, then stop
 ping	ping HOST	Ping until you press Ctrl+C
@@ -272,26 +152,6 @@ iperf3	iperf3 -c HOST -u -b 100M	UDP test at 100 Mbit/s: shows jitter and packet
 iperf3	iperf3 -c HOST -p 5202	Connect to a different port
 iperf3	iperf3 -s -D	Run the server in the background
 iperf3	iperf3 -c HOST -J > result.json	Save the results as JSON
-iperf3	iperf3 -s -p 5202	Start a server on a different port
-iperf3	iperf3 -s -1	Serve one test, then exit
-iperf3	iperf3 -s -B IP	Listen on one address only
-iperf3	iperf3 -s --logfile FILE	Write the server output to a file
-iperf3	iperf3 -c HOST -4	Test over IPv4 only
-iperf3	iperf3 -c HOST -6	Test over IPv6 only
-iperf3	iperf3 -c HOST -i 5	Print a report every 5 seconds
-iperf3	iperf3 -c HOST -n 1G	Send 1 GB, then stop
-iperf3	iperf3 -c HOST -O 3	Skip the first 3 seconds (TCP slow start)
-iperf3	iperf3 -c HOST -f M	Show results in MBytes/s
-iperf3	iperf3 -c HOST -w 128K	Set the TCP window size (the kernel caps it at net.core.wmem_max)
-iperf3	iperf3 -c HOST -M 1400	Set the TCP maximum segment size
-iperf3	iperf3 -c HOST -u -b 0	UDP test with no bandwidth limit
-iperf3	iperf3 -c HOST -u -b 10M -l 1400	UDP test with 1400-byte packets
-iperf3	iperf3 -c HOST -b 50M	Cap the test bandwidth at 50 Mbit/s
-iperf3	iperf3 -c HOST -B IP	Send from one local address (choose the interface)
-iperf3	iperf3 -c HOST -Z	Zero-copy send, to use less CPU
-iperf3	iperf3 -c HOST -V	Verbose: show CPU use and test settings
-iperf3	iperf3 -c HOST --get-server-output	Show the server's report too
-iperf3	iperf3 -c HOST -R -P 4 -t 30	Thorough download test: 4 streams for 30 seconds
 find	find [DIR]... [TEST]... [ACTION]
 find	find DIR -name '*.EXT'	Find files by extension
 find	find DIR -iname '*NAME*'	Find files by part of the name, ignoring upper/lower case
@@ -304,7 +164,7 @@ find	find DIR -maxdepth 1 -type f	List files in a directory without going into s
 find	find DIR -type f -empty	Find empty files
 find	find DIR -type f -mtime +30 -delete	Delete files older than 30 days (run without -delete first to check!)
 ss	ss [OPTION]... [FILTER]
-ss	sudo ss -tulpn	List listening ports and the programs using them
+ss	sudo ss -tulpn	List open (listening) ports and the programs using them
 ss	sudo ss -tlnp 'sport = :PORT'	Find which program is listening on a TCP port
 ss	ss -tn	List established TCP connections
 ss	sudo ss -tnp	List established TCP connections with their programs
@@ -370,7 +230,7 @@ curl	curl -v URL	Show the whole exchange, for debugging
 curl	curl -s -o /dev/null -w '%{http_code}\n' URL	Print only the HTTP status code
 curl	curl -C - -LO URL	Resume an interrupted download
 df	df [OPTION]... [FILE]...
-df	df -h	Show free disk space in readable units
+df	df -h	Show disk usage and free space in readable units
 df	df -h .	Show free space on the disk holding this directory
 df	df -hT	Show free space with filesystem types
 df	df -i	Show free inodes ("disk full" while space is left)
@@ -381,8 +241,8 @@ df	df -hl	Show local disks only, without network mounts
 df	df -h --output=target,size,used,avail,pcent	Choose which columns to show
 df	df -P | awk 'NR > 1 && $5+0 > 80'	List disks that are more than 80% full
 du	du [OPTION]... [FILE]...
-du	du -sh DIR	Show the total size of a directory
-du	du -sh * | sort -rh	Show the size of everything here, largest first
+du	du -sh DIR	Show the total size (disk usage) of a directory
+du	du -sh * | sort -rh	Show the size of everything here, largest first (skips hidden files)
 du	du -h --max-depth=1 DIR | sort -rh	Show the size of each subdirectory, largest first
 du	du -ah DIR | sort -rh | head -n 20	Show the 20 largest files and directories
 du	du -ch *.EXT	Show the size of each matching file plus a total
@@ -407,29 +267,196 @@ git	git status	Show changed files
 git	git diff	Show changes not yet staged
 git	git add -A	Stage all changes
 git	git commit -m 'MESSAGE'	Commit the staged changes
-git	git push	Upload commits
+git	git push -u origin HEAD	Upload commits (-u links a new branch to the remote)
 git	git pull --rebase	Download commits and put yours on top
-git	git switch -c BRANCH	Create a branch and switch to it
+git	git clone URL	Copy a repository and its history
+git	git switch BRANCH	Switch to a branch (-c creates it; git branch -d BRANCH deletes it)
 git	git log --oneline --graph --all	Show history as a graph
-git	git stash	Set aside changes to tracked files (git stash pop brings them back)
 git	git reset --soft HEAD~1	Undo the last commit, keeping its changes staged
-git	git restore FILE	Discard unstaged changes to a file
-git	git restore --staged FILE	Unstage a file, keeping its changes
-git	git commit --amend --no-edit	Add staged changes to the last commit
-git	git commit --amend -m 'MESSAGE'	Reword the last commit message
-git	git diff --staged	Show changes staged for the next commit
-git	git log -p FILE	Show every change made to one file
-git	git log -S 'TEXT' --oneline	Find commits that added or removed a piece of text
-git	git log --author='NAME' --oneline	List one author's commits
-git	git blame -L 10,20 FILE	Show who last changed lines 10 to 20
-git	git show COMMIT --stat	Show which files a commit changed
-git	git switch -	Go back to the previous branch
-git	git branch -vv	List branches with their upstream and last commit
-git	git branch -d BRANCH	Delete a merged branch
-git	git push origin --delete BRANCH	Delete a branch on the remote
-git	git fetch --prune	Download updates and forget deleted remote branches
-git	git cherry-pick COMMIT	Copy one commit onto the current branch
-git	git revert COMMIT	Undo a pushed commit with a new commit
-git	git reflog	Show where HEAD has been (recovers lost commits)
-git	git stash list	List stashed changes
-git	git clean -fd	Delete untracked files and folders (try -n first)
+tail	tail [OPTION]... [FILE]...
+tail	tail -f FILE	Follow a file as it grows (Ctrl+C stops)
+tail	tail -n 100 FILE	Show the last 100 lines
+tail	tail -F FILE	Follow a log even after it is rotated or recreated
+tail	tail -n 20 -f FILE	Show the last 20 lines, then follow
+tail	tail -f FILE | grep --line-buffered 'PATTERN'	Follow a log, showing only matching lines
+tail	tail -f FILE1 FILE2	Follow several logs at once, each under a header
+tail	tail -n +2 FILE	Show everything from line 2 on (skip a header line)
+tail	tail -c 1K FILE	Show the last 1 KiB of a file
+tail	tail -f --pid=PID FILE	Follow a file until a process exits
+tail	tail -q -n 5 FILE1 FILE2	Show the end of several files without headers
+kill	kill [-SIGNAL] PID...
+kill	kill PID	Ask a process to stop (SIGTERM)
+kill	kill -9 PID	Force a process to stop (when kill PID is ignored)
+kill	pkill -f 'PATTERN'	Stop every process whose command line matches
+kill	killall NAME	Stop every process with this exact name
+kill	sudo pkill -u USER	Stop all of one user's processes
+kill	kill -HUP PID	Ask a daemon to reload its config
+kill	kill -STOP PID	Pause a process (kill -CONT PID resumes it)
+kill	kill -0 PID && echo alive	Check whether a process is still running
+kill	sudo kill PID	Stop a process that belongs to another user
+kill	kill -l	List signal names and numbers
+chown	chown [OPTION]... OWNER[:GROUP] FILE...
+chown	sudo chown USER FILE	Give a file to another user
+chown	sudo chown USER:GROUP FILE	Change the owner and group at once
+chown	sudo chown -R USER:GROUP DIR	Change the owner of a directory and everything in it
+chown	sudo chown -R "$(id -un):$(id -gn)" DIR	Take back a directory (you and your group)
+chown	sudo chown -R www-data:www-data DIR	Let the web server own a site's files
+chown	sudo chgrp GROUP FILE	Change only the group
+chown	sudo chown --reference=FILE1 FILE2	Copy the owner and group of another file
+chown	sudo chown -h USER LINK	Change a symbolic link itself, not its target
+chown	sudo chown -c -R USER DIR	Change the owner and list only what changed
+chown	stat -c '%U:%G' FILE	Show a file's owner and group
+rsync	rsync [OPTION]... SRC... DEST
+rsync	rsync -av SRC/ DEST/	Copy a folder's contents, keeping permissions and times
+rsync	rsync -avz SRC/ USER@HOST:DEST/	Copy files or a folder to a server over SSH, compressed
+rsync	rsync -avz USER@HOST:SRC/ DEST/	Copy from a server over SSH
+rsync	rsync -av --delete SRC/ DEST/	Mirror a folder: also delete what is gone from SRC
+rsync	rsync -avn --delete SRC/ DEST/	Dry run: show what a mirror would change
+rsync	rsync -avP SRC/ DEST/	Copy with progress, resuming partial files
+rsync	rsync -av --exclude='PATTERN' SRC/ DEST/	Copy, leaving some files out
+rsync	rsync -av -e 'ssh -p PORT' SRC/ USER@HOST:DEST/	Copy over SSH on another port
+rsync	rsync -av --remove-source-files SRC/ DEST/	Move files: copy, then delete the originals
+rsync	rsync -a --checksum SRC/ DEST/	Copy only files whose content differs
+free	free [OPTION]...
+free	free -h	Show memory usage and swap in human units
+free	free -h -s 2	Show memory use every 2 seconds
+free	free -m	Show memory in MiB
+free	free -h -t	Add a total line (memory plus swap)
+free	free -w -h	Show buffers and cache in separate columns
+free	free -h -c 3 -s 1	Show memory use 3 times, 1 second apart
+free	free -m | awk '/^Mem/ { print $7 }'	Print only the available memory in MiB, for scripts
+free	swapon --show	Show swap devices and how full they are
+free	grep -E 'MemAvailable|SwapFree' /proc/meminfo	Show available memory and free swap from the kernel
+free	sync && echo 3 | sudo tee /proc/sys/vm/drop_caches	Drop the page cache (for benchmarks; Linux refills it)
+lsof	lsof [OPTION]... [FILE]...
+lsof	sudo lsof -i :PORT	Show which process uses a port
+lsof	sudo lsof -t -i :PORT	Print only the PID using a port (for kill)
+lsof	sudo lsof -i -P -n	List all network connections, with numeric ports
+lsof	lsof FILE	Show which processes have a file open
+lsof	sudo lsof +D DIR	Show open files under a directory (what blocks umount)
+lsof	sudo lsof -p PID	List the files a process has open
+lsof	sudo lsof -u USER	List the files one user has open
+lsof	sudo lsof -c NAME	List the files of programs with this name
+lsof	sudo lsof -i @HOST	List connections to a host
+lsof	sudo lsof -i udp	List UDP sockets and their programs
+lsblk	lsblk [OPTION]... [DEVICE]...
+lsblk	lsblk	List disks and partitions as a tree
+lsblk	lsblk -f	Show filesystems, labels, UUIDs and free space
+lsblk	lsblk -o name,size,type,fstype,mountpoint	Choose the columns to show
+lsblk	lsblk -d	List whole disks only, no partitions
+lsblk	lsblk -p	Show full device paths (/dev/sda1)
+lsblk	lsblk -e 7	Hide loop devices (snaps)
+lsblk	lsblk DEVICE	Show one disk and its partitions
+lsblk	lsblk -J	Print as JSON, for scripts
+lsblk	lsblk -m	Show the owner, group and mode of devices
+lsblk	lsblk -S	List SCSI and SATA disks with model and serial
+dig	dig [@SERVER] NAME [TYPE]  (sudo apt install bind9-dnsutils)
+dig	dig DOMAIN	Look up a domain's IP addresses
+dig	dig +short DOMAIN	Print only the answer
+dig	dig @1.1.1.1 DOMAIN	Ask a specific DNS server
+dig	dig -x IP +short	Reverse lookup: find the name of an IP address
+dig	dig DOMAIN mx +short	Find a domain's mail servers
+dig	dig DOMAIN txt +short	Show TXT records (SPF, site verification)
+dig	dig DOMAIN ns +short	Show a domain's name servers
+dig	dig DOMAIN aaaa +short	Show IPv6 addresses
+dig	dig +noall +answer DOMAIN	Show only the answer, with its TTL
+dig	dig +trace DOMAIN	Follow the lookup from the root servers
+crontab	crontab [-u USER] [-l | -e | -r] [FILE]
+crontab	crontab -l	List your scheduled jobs
+crontab	crontab -e	Edit your scheduled jobs
+crontab	(crontab -l; echo '*/5 * * * * COMMAND') | crontab -	Add a job every 5 minutes, without an editor
+crontab	crontab -l > FILE	Back up your jobs to a file
+crontab	crontab FILE	Replace your jobs with a file's contents
+crontab	crontab -r	Delete all your jobs (no undo: back up first)
+crontab	sudo crontab -l -u USER	List another user's jobs
+crontab	sudo crontab -e -u USER	Edit another user's jobs
+crontab	ls /etc/cron.d /etc/cron.daily	List the system's scheduled jobs
+crontab	sudo journalctl -u cron --since today	Show when cron ran jobs today
+ln	ln [OPTION]... TARGET LINK
+ln	ln -s TARGET LINK	Make a symbolic link (symlink)
+ln	ln -sf TARGET LINK	Make or replace a symbolic link
+ln	ln -sfn TARGET LINK	Repoint a link to a directory (not into it)
+ln	ln -sr TARGET LINK	Make a relative symbolic link
+ln	ln TARGET LINK	Make a hard link (one file, two names)
+ln	readlink -f LINK	Show the final file a link points to
+ln	ls -l LINK	Show where a link points
+ln	find DIR -xtype l	Find broken symbolic links
+ln	unlink LINK	Remove a link, not its target
+ln	sudo ln -s /etc/nginx/sites-available/NAME /etc/nginx/sites-enabled/	Enable an nginx site
+taskset	taskset [-p] [-c] CPU_LIST [COMMAND | PID]  (pin to CPUs; lscpu -e lists them)
+taskset	taskset -c 0 COMMAND	Run a command pinned to CPU 0 only
+taskset	taskset -c 0-3 COMMAND	Run a command on CPUs 0 to 3
+taskset	taskset 0x3 COMMAND	Run a command on the CPUs in a hex mask (0x3 = CPUs 0 and 1)
+taskset	taskset -cp PID	Show a process's CPU affinity: which CPUs it may run on
+taskset	taskset -p PID	Show a process's CPU affinity as a hex mask
+taskset	sudo taskset -cp 2,3 PID	Pin a running process to CPUs 2 and 3
+taskset	sudo taskset -acp 0-1 PID	Pin every thread of a running process to CPUs 0 and 1
+taskset	lscpu -e	List CPUs with their core, socket and NUMA node, to choose which to pin
+taskset	ps -o pid,psr,comm -p PID	Show which CPU a process is running on right now
+taskset	grep Cpus_allowed_list /proc/PID/status	Show a process's allowed CPUs without taskset
+tee	COMMAND | tee [-a] FILE...  (show output and save it)
+tee	COMMAND | tee FILE	Show a command's output and save it to a file
+tee	COMMAND | tee -a FILE	Show output and append it to a file
+tee	COMMAND 2>&1 | tee FILE	Save errors too, not just normal output
+tee	COMMAND | tee FILE1 FILE2	Save output to two files at once
+tee	echo 'TEXT' | sudo tee FILE	Write a root-owned file (sudo echo > FILE does not work)
+tee	echo 'TEXT' | sudo tee -a FILE	Append a line to a root-owned file
+tee	echo 'TEXT' | sudo tee FILE > /dev/null	Write a root-owned file without echoing it
+tee	COMMAND | tee FILE | grep 'PATTERN'	Save all output but show only matching lines
+tee	COMMAND | tee "FILE-$(date +%F).log"	Save output to a log file named with today's date
+tee	COMMAND | tee /dev/stderr | wc -l	Show output and count its lines
+tmux	tmux [COMMAND] [-t SESSION]  (inside: Ctrl+B d detach, Ctrl+B % split, Ctrl+B c new window)
+tmux	tmux new -s NAME	Start a named session (Ctrl+B d detaches; it keeps running after you disconnect)
+tmux	tmux new -A -s NAME	Attach to a session, creating it if it does not exist
+tmux	tmux ls	List sessions
+tmux	tmux attach -t NAME	Reattach to a session, e.g. after SSH reconnects
+tmux	tmux new -d -s NAME 'COMMAND'	Run a long command in a background session
+tmux	tmux send-keys -t NAME 'COMMAND' Enter	Type a command into a session from outside
+tmux	tmux capture-pane -p -t NAME	Print what a session's screen shows
+tmux	tmux split-window -h -t NAME	Split the screen side by side (inside tmux: Ctrl+B %, or Ctrl+B " for top and bottom)
+tmux	tmux kill-session -t NAME	End a session and everything in it
+tmux	tmux kill-server	End all sessions
+vim	vim [OPTION]... [FILE]...  (i to type, Esc then :wq save and quit, :q! quit without saving)
+vim	vim FILE	Edit a file (i to type, Esc then :wq to save and quit)
+vim	vim +NUMBER FILE	Open a file at a line number
+vim	vim +/PATTERN FILE	Open a file at the first match of a pattern
+vim	vim -R FILE	Open a file read-only
+vim	vim -O FILE1 FILE2	Open two files side by side
+vim	vim -p FILE1 FILE2	Open files in tabs (gt switches)
+vim	vim -c '%s/OLD/NEW/ge | wq' FILE	Replace text in a file from the command line
+vim	COMMAND | vim -	Read a command's output into vim
+vim	vim --clean FILE	Open without your vimrc and plugins
+vim	vim -r FILE	Recover unsaved changes after a crash
+vimdiff	vimdiff FILE1 FILE2 [FILE3]  (]c next change, do get it, dp put it, :qa quit)
+vimdiff	vimdiff FILE1 FILE2	Compare two files side by side with changes highlighted
+vimdiff	vimdiff FILE1 FILE2 FILE3	Compare three files
+vimdiff	vimdiff -o FILE1 FILE2	Compare two files one above the other
+vimdiff	vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2	Compare, ignoring whitespace changes
+vimdiff	vimdiff <(COMMAND1) <(COMMAND2)	Compare the output of two commands
+vimdiff	vimdiff FILE scp://USER@HOST/FILE	Compare a local file with the same file on a server (some vim 9.1 builds only accept an IP as HOST)
+vimdiff	git config --global diff.tool vimdiff	Make vimdiff git's diff viewer
+vimdiff	git difftool -y	Review unstaged changes in vimdiff, file by file
+vimdiff	git config --global merge.tool vimdiff	Make vimdiff git's merge conflict tool
+vimdiff	git mergetool	Resolve merge conflicts in vimdiff
+cron	cron  (system jobs: /etc/crontab and /etc/cron.d need a user column; your own jobs: crontab -e)
+cron	sudo systemctl status cron	Check that the cron service is running
+cron	cat /etc/crontab	Show the system crontab and when the daily, weekly and monthly scripts run
+cron	echo '0 3 * * * root COMMAND' | sudo tee /etc/cron.d/NAME	Run a command as root every day at 03:00
+cron	echo '@reboot root COMMAND' | sudo tee /etc/cron.d/NAME	Run a command at every boot
+cron	echo '*/5 * * * * root COMMAND >> /var/log/NAME.log 2>&1' | sudo tee /etc/cron.d/NAME	Run a command every 5 minutes and log its output
+cron	sudo install -m 755 FILE /etc/cron.daily/NAME	Run a script daily (NAME without a dot, or it is skipped)
+cron	run-parts --test /etc/cron.daily	List the daily scripts that will run
+cron	sudo run-parts -v /etc/cron.daily	Run all daily scripts now
+cron	sudo journalctl -u cron -f	Watch cron start jobs as they run
+cron	sudo systemctl list-timers	List systemd timers, the other way jobs are scheduled
+sysctl	sysctl [-w] NAME[=VALUE]  (huge pages: vm.nr_hugepages, /sys/kernel/mm/transparent_hugepage)
+sysctl	grep -i huge /proc/meminfo	Show huge pages: total, free and page size
+sysctl	sysctl vm.nr_hugepages	Show how many huge pages are reserved
+sysctl	sudo sysctl -w vm.nr_hugepages=NUMBER	Reserve huge pages now (NUMBER x 2 MB is taken from normal RAM)
+sysctl	echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system	Reserve huge pages at every boot (too many starves the system of memory)
+sysctl	echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages	Reserve 1 GB huge pages (if the CPU supports them)
+sysctl	grep -H . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages	Show huge pages per NUMA node
+sysctl	sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge	Mount hugetlbfs so programs can map huge pages from files
+sysctl	cat /sys/kernel/mm/transparent_hugepage/enabled	Show the transparent huge pages mode (the one in [brackets])
+sysctl	echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled	Use transparent huge pages (THP) only where apps ask; never turns them off (databases often advise it)
+sysctl	sysctl -a | grep huge	List the huge page sysctls (transparent huge pages are under /sys)

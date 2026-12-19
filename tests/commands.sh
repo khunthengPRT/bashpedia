@@ -1,5 +1,6 @@
 # Runs data-file commands for real. ONLY on a throwaway machine such as a GitHub runner: it uses sudo and changes the system.
 [ "$CI" = true ] || { echo 'Refusing to run outside CI'; exit 1; }
+export SHELL=/bin/bash # script -c runs commands with $SHELL; process substitution needs bash
 DATA=$(cut -f2 "$PWD/data/commands.tsv"); HERE=$PWD/tests; W=$(mktemp -d); TESTED=; FAILED=0
 
 # t COMMAND 'PLACEHOLDER=value ...' CHECK: run a command exactly as in the data file, then CHECK ($out is its output)
@@ -152,38 +153,14 @@ echo 2 >> f; t 'git status' '' 'has "modified: +f"'
 t 'git diff' '' 'has "^\+2"'
 echo n > new; t 'git add -A' '' '[ "$(git diff --cached --name-only | wc -l)" = 2 ]'
 t "git commit -m 'MESSAGE'" 'MESSAGE=second' '[ "$(git log -1 --format=%s)" = second ]'
-t 'git push' '' '[ "$(git -C ../r.git log -1 --format=%s main)" = second ]'
-cd ../two; echo z > z; git add z; git commit -qm mine; t 'git pull --rebase' '' '[ "$(git log --format=%s | head -2 | tr "\n" " ")" = "mine second " ]'
-t 'git switch -c BRANCH' 'BRANCH=feat' '[ "$(git branch --show-current)" = feat ]'
+git switch -qc topic; t 'git push -u origin HEAD' '' '[ "$(git -C ../r.git log -1 --format=%s topic)" = second ] && [ "$(git rev-parse --abbrev-ref @{u})" = origin/topic ]'
+git switch -q main; git push -q origin main 2> /dev/null; cd ..; t 'git clone URL' 'URL=r.git' '[ "$(git -C r log -1 --format=%s)" = second ]'
+cd two; echo z > z; git add z; git commit -qm mine; t 'git pull --rebase' '' '[ "$(git log --format=%s | head -2 | tr "\n" " ")" = "mine second " ]'
+git branch feat; t 'git switch BRANCH' 'BRANCH=feat' '[ "$(git branch --show-current)" = feat ]'
 t 'git log --oneline --graph --all' '' 'has "^\* .*mine" second'
-echo more >> z; t 'git stash' '' '[ -z "$(git status --porcelain)" ] && git stash pop -q && grep -q more z'
-git checkout -q z; t 'git reset --soft HEAD~1' '' '[ "$(git log -1 --format=%s)" = second ] && [ "$(git diff --cached --name-only)" = z ]'
-git commit -qm mine; export GIT_EDITOR=true
-echo bad >> f; t 'git restore FILE' 'FILE=f' '[ -z "$(git status --porcelain)" ]'
-echo bp-needle >> f; git add f; t 'git diff --staged' '' 'has "^\+bp-needle"'
-t 'git restore --staged FILE' 'FILE=f' '[ "$(git status --porcelain)" = " M f" ]'
-git add f; t 'git commit --amend --no-edit' '' '[ "$(git log -1 --format=%s)" = mine ] && [ -z "$(git status --porcelain)" ] && git show HEAD | grep -q bp-needle'
-t "git commit --amend -m 'MESSAGE'" 'MESSAGE=renamed' '[ "$(git log -1 --format=%s)" = renamed ]'
-t 'git log -p FILE' 'FILE=f' 'has "^\+bp-needle" "^\+2"'
-t "git log -S 'TEXT' --oneline" 'TEXT=bp-needle' '[ "$(wc -l <<< "$out")" = 1 ] && has renamed'
-t "git log --author='NAME' --oneline" 'NAME=bp' 'has renamed second'
-seq 25 > nums; git add nums; git commit -qm nums
-t 'git blame -L 10,20 FILE' 'FILE=nums' '[ "$(wc -l <<< "$out")" = 11 ] && has " 10\) 10$" " 20\) 20$"'
-t 'git show COMMIT --stat' 'COMMIT=HEAD' 'has "nums \| 25"'
-git switch -q main; t 'git switch -' '' '[ "$(git branch --show-current)" = feat ]'
-t 'git branch -vv' '' 'has "main .*\[origin/main" "^\* feat"'
-git branch merged; t 'git branch -d BRANCH' 'BRANCH=merged' '! git rev-parse -q --verify merged'
-git push -q origin feat 2> /dev/null; t 'git push origin --delete BRANCH' 'BRANCH=feat' '! git -C ../r.git rev-parse -q --verify feat'
-git -C ../one push -q origin main:gone 2> /dev/null; git fetch -q; git -C ../one push -q origin --delete gone 2> /dev/null
-t 'git fetch --prune' '' '! git rev-parse -q --verify origin/gone'
-git switch -qc side main; echo c > cp; git add cp; git commit -qm picked; git switch -q feat
-t 'git cherry-pick COMMIT' 'COMMIT=side' '[ -f cp ] && [ "$(git log -1 --format=%s)" = picked ]'
-t 'git revert COMMIT' 'COMMIT=HEAD' '[ ! -e cp ] && git log -1 --format=%s | grep -q "^Revert \"picked\""'
-t 'git reflog' '' 'has "HEAD@\{1\}: cherry-pick: picked"'
-echo x >> f; git stash -q; t 'git stash list' '' 'has "^stash@\{0\}"'
-mkdir junk; touch junk/a u.tmp; t 'git clean -fd' '' '[ ! -e junk ] && [ ! -e u.tmp ] && [ -f f ]'
+t 'git reset --soft HEAD~1' '' '[ "$(git log -1 --format=%s)" = second ] && [ "$(git diff --cached --name-only)" = z ]'
 
-dir grep; printf '# comment\nhello world\n\nHELLO again\nhelloworld\ntoken=s3cret\nphone 555-1234\nbye\na.b\naxb\n' > t; printf 'bye\nphone\n' > pats
+dir grep; printf '# comment\nhello world\n\nHELLO again\nhelloworld\ntoken=s3cret\nphone 555-1234\nbye\na.b\naxb\n' > t
 mkdir src node_modules; echo needle > src/a.txt; echo needle > src/b.md; echo nothing > src/none.txt; echo needle > node_modules/c.txt; printf 'needle\0' > src/bin.dat
 t "grep -rn 'PATTERN' DIR" 'PATTERN=needle DIR=src' 'has "src/a.txt:1:needle" "src/b.md:1:needle"'
 t "grep -i 'PATTERN' FILE" 'PATTERN=hello FILE=t' '[ "$(wc -l <<< "$out")" = 3 ]'
@@ -195,26 +172,6 @@ t "grep -w 'WORD' FILE" 'WORD=hello FILE=t' '[ "$out" = "hello world" ]'
 t "grep -E 'PATTERN1|PATTERN2' FILE" 'PATTERN1=bye PATTERN2=phone FILE=t' '[ "$(wc -l <<< "$out")" = 2 ]'
 t "grep -o 'PATTERN' FILE" 'PATTERN=world FILE=t' '[ "$(sort -u <<< "$out")" = world ] && [ "$(wc -l <<< "$out")" = 2 ]'
 t "grep -rn --include='*.EXT' 'PATTERN' DIR" 'EXT=md PATTERN=needle DIR=src' 'has src/b.md && no a.txt'
-t "grep -n 'PATTERN' FILE" 'PATTERN=bye FILE=t' '[ "$out" = 8:bye ]'
-t "grep -A 3 'PATTERN' FILE" 'PATTERN=HELLO FILE=t' '[ "$(wc -l <<< "$out")" = 4 ] && has ^phone'
-t "grep -B 3 'PATTERN' FILE" 'PATTERN=bye FILE=t' '[ "$(wc -l <<< "$out")" = 4 ] && has ^helloworld'
-t "grep -F 'TEXT' FILE" 'TEXT=a.b FILE=t' '[ "$out" = a.b ]'
-t "grep -x 'TEXT' FILE" 'TEXT=bye FILE=t' '[ "$out" = bye ]'
-t "grep -L 'PATTERN' FILE..." 'PATTERN=needle FILE...=src/*' '[ "$out" = src/none.txt ]'
-t "grep -m 1 'PATTERN' FILE" 'PATTERN=hello FILE=t' '[ "$out" = "hello world" ]'
-t "grep -q 'PATTERN' FILE && echo found" 'PATTERN=hello FILE=t' '[ "$out" = found ]'
-t "grep -s 'PATTERN' FILE..." 'PATTERN=needle FILE...={src/a.txt,missing}' '[ "$out" = src/a.txt:needle ]'
-t "grep -h 'PATTERN' FILE..." 'PATTERN=needle FILE...=src/*.txt' '[ "$out" = needle ]'
-t "grep -e 'PATTERN1' -e 'PATTERN2' FILE" 'PATTERN1=bye PATTERN2=phone FILE=t' '[ "$(wc -l <<< "$out")" = 2 ]'
-t 'grep -f PATTERNS_FILE FILE' 'PATTERNS_FILE=pats FILE=t' '[ "$(wc -l <<< "$out")" = 2 ]'
-t "grep -P '\\d{3}-\\d{4}' FILE" 'FILE=t' '[ "$out" = "phone 555-1234" ]'
-t "grep -oP '(?<=KEY=)\\S+' FILE" 'KEY=token FILE=t' '[ "$out" = s3cret ]'
-t "grep -rn --exclude-dir=node_modules 'PATTERN' DIR" 'PATTERN=needle DIR=.' 'has src/a.txt && no node_modules'
-t "grep -rI 'PATTERN' DIR" 'PATTERN=needle DIR=src' 'has src/a.txt && no bin.dat'
-t "grep -v '^#' FILE | grep -v '^\$'" 'FILE=t' 'has ^bye && no "^#" && no "^$"'
-t "grep -c '' FILE" 'FILE=t' '[ "$out" = 10 ]'
-t "grep -z 'PATTERN' FILE" 'PATTERN=world FILE=t' 'has "^# comment" bye'
-t "grep --color=always 'PATTERN' FILE | less -R" 'PATTERN=bye FILE=t' 'has "\[01;31m.*bye"'
 
 dir ps; sleep 300 & sp=$!; bash -c 'exec -a bpsleeper sleep 300' & bash -c 'sleep 0.1 & exec sleep 300' & script -qec 'sleep 300' /dev/null > /dev/null & sleep 1
 t 'ps aux' '' 'has "^USER +PID" "sleep 300"'
@@ -227,46 +184,16 @@ t 'ps -fu USER' "USER=$(whoami)" 'has "sleep 300"'
 t 'ps -C NAME -o pid,etime,args' 'NAME=sleep' 'has ELAPSED "sleep 300"'
 t 'ps -T -p PID' "PID=$sp" 'has SPID'
 t "ps -eo pid,ppid,stat,comm | awk 'NR==1 || \$3 ~ /^Z/'" '' 'has "^ +[0-9]+ +[0-9]+ Z"'
-t 'ps -o pid,ppid,user,%cpu,%mem,etime,args -p PID' "PID=$sp" 'has "%CPU" "sleep 300"'
-t 'ps -eo pid,user,%mem,rss,comm --sort=-rss | head' '' 'has RSS && [ "$(wc -l <<< "$out")" = 10 ]'
-t 'ps -eo pid,etime,comm --sort=-etime | head' '' 'has ELAPSED'
-t 'ps -o ppid= -p PID' "PID=$sp" '[ $out = $$ ]'
-t 'ps -o lstart= -p PID' "PID=$sp" 'has "20[0-9][0-9]$"'
-t 'ps -o etimes= -p PID' "PID=$sp" '[ $out -ge 0 ]'
-t 'ps -o args= -p PID' "PID=$sp" '[ "$out" = "sleep 300" ]'
-t 'ps --ppid PID' "PID=$$" 'has sleep'
-t 'ps -u USER -o pid,%cpu,%mem,args' "USER=$(whoami)" 'has "sleep 300"'
-t 'ps -U root -u root u' '' 'has "^root" && no "^runner"'
-t 'ps -eLf' '' 'has LWP'
-t 'ps -eo nlwp,pid,comm --sort=-nlwp | head' '' 'has NLWP'
-t "ps -eo stat,pid,comm | grep '^D'" '' 'no "^[^D]"'
-t 'ps -eo pid,ni,comm --sort=ni' '' 'has NI'
-t 'ps -eo pid,tty,comm | grep pts' '' 'has "pts/[0-9]+ +sleep"'
-t 'ps -p PID > /dev/null && echo running' "PID=$sp" '[ "$out" = running ]'
-t 'ps -eo psr,pid,comm' '' 'has PSR'
-t 'ps -eo pid,wchan:20,comm' '' 'has WCHAN'
-t "ps aux | grep -i 'NAME' | grep -v grep" 'NAME=bpsleeper' 'has "bpsleeper 300" && [ "$(wc -l <<< "$out")" = 1 ]'
-t 'ps -e --no-headers | wc -l' '' '[ "$out" -gt 5 ]'
 
-dir htop; export TERM=xterm-256color LINES=300 COLUMNS=200; python3 -c 'import time; time.sleep(300)' &
+dir htop; export TERM=xterm-256color LINES=300 COLUMNS=200
 ht() { PTY=1 T=3 t "$1" "$2" "drawn && ${3:-true}"; }; drawn() { has "Load average" && no "unrecognized|invalid|Error"; }
 ht 'htop' ''; ht 'htop -t' ''; ht 'htop -u USER' "USER=$(whoami)" 'has sleep'
 ht 'htop -p PID1,PID2' "PID1=$sp PID2=$$" 'has sleep && no bpsleeper'
 ht 'htop -s PERCENT_MEM' ''; ht 'htop -s PERCENT_CPU' ''; ht 'htop -F NAME' 'NAME=bpsleeper' 'has bpsleeper'
-ht 'htop -d 10' ''; ht 'htop --readonly' ''; ht 'htop -C' ''; ht 'htop -u "$(whoami)"' '' 'has sleep'
-ht 'htop -M' ''; ht 'htop -n 10' ''; ht 'htop -t -u USER' "USER=$(whoami)" 'has sleep'
-ht 'htop -s PERCENT_MEM -t' ''; ht 'htop -d 50' ''; ht 'htop -s PERCENT_CPU -d 5' ''; ht 'htop --tree --readonly' ''
-ht 'htop -u www-data' '' 'no sleep'; ht 'htop -F python -t' '' 'has python3'; ht 'htop -u root' ''
-ht 'htop -p $(pgrep -d, NAME)' 'NAME=sleep' 'has sleep'; ht 'htop -p $$' '' 'has htop'
-ht 'htop --no-color' ''; ht 'htop --no-mouse -t' ''; ht 'sudo htop' ''; ht 'htop --highlight-changes=5' ''
-t 'htop --help' '' 'has -- --readonly'; t 'htop --version' '' 'has "^htop [0-9]"'; t 'htop --sort-key help' '' 'has PERCENT_CPU'
+ht 'htop -d 10' ''; ht 'htop --readonly' ''; t 'htop --sort-key help' '' 'has PERCENT_CPU'
 
 dir iperf; unset LINES COLUMNS; H=HOST=localhost
 live 'iperf3 -s' '' 'ss -tln | grep -q :5201'
-live 'iperf3 -s -p 5202' '' 'ss -tln | grep -q :5202'
-live 'iperf3 -s -B IP' 'IP=127.0.0.1' 'ss -tln | grep -q 127.0.0.1:5201'
-live 'iperf3 -s --logfile FILE' 'FILE=s.log' 'ss -tln | grep -q :5201 && [ -e s.log ]'
-(sleep 1; iperf3 -c localhost -t 1 > /dev/null) & live 'iperf3 -s -1' '' 'has receiver'
 t 'iperf3 -s -D' '' 'sleep 1; ss -tln | grep -q :5201'; iperf3 -s -D -p 5202; sleep 1
 t 'iperf3 -c HOST' "$H" 'has sender receiver'
 t 'iperf3 -c HOST -R' "$H" 'has "Reverse mode" receiver'
@@ -276,58 +203,21 @@ T=60 t 'iperf3 -c HOST -t 30' "$H" 'has "0.00-30.0"'
 t 'iperf3 -c HOST -u -b 100M' "$H" 'has Jitter'
 t 'iperf3 -c HOST -p 5202' "$H" 'has "port 5202" receiver'
 t 'iperf3 -c HOST -J > result.json' "$H" 'python3 -c "import json; json.load(open(\"result.json\"))"'
-t 'iperf3 -c HOST -4' "$H" 'has "local 127.0.0.1" receiver'
-t 'iperf3 -c HOST -6' "$H" 'has "local ::1" receiver'
-t 'iperf3 -c HOST -i 5' "$H" 'has "5\.[0-9]+-10\.[0-9]+ +sec" && [ "$(grep -c "^\[  5\] .*sec" <<< "$out")" = 4 ]'
-t 'iperf3 -c HOST -n 1G' "$H" 'has "GBytes.*sender"'
-T=30 t 'iperf3 -c HOST -O 3' "$H" 'has omitted'
-t 'iperf3 -c HOST -f M' "$H" 'has MBytes/sec'
-t 'iperf3 -c HOST -w 128K' "$H" 'has receiver && no error'
-t 'iperf3 -c HOST -M 1400' "$H" 'has receiver'
-t 'iperf3 -c HOST -u -b 0' "$H" 'has Jitter'
-t 'iperf3 -c HOST -u -b 10M -l 1400' "$H" 'has Jitter'
-t 'iperf3 -c HOST -b 50M' "$H" 'has "(49|50)\.[0-9] Mbits/sec.*sender"'
-t 'iperf3 -c HOST -B IP' "HOST=127.0.0.1 IP=127.0.0.1" 'has "local 127.0.0.1" receiver'
-t 'iperf3 -c HOST -Z' "$H" 'has receiver'
-t 'iperf3 -c HOST -V' "$H" 'has "CPU Utilization"'
-t 'iperf3 -c HOST --get-server-output' "$H" 'has "Server output"'
-T=60 t 'iperf3 -c HOST -R -P 4 -t 30' "$H" 'has "Reverse mode" "\[SUM\].*receiver"'
 pkill iperf3
 
-dir ip; up() { ip link show bp0 | grep -q ',UP[,>]'; }; gw=$(ip route show default | awk '{ print $3; exit }')
-t 'sudo ip link add NAME type dummy' 'NAME=bp0' 'ip link show bp0'
+dir ip; up() { ip link show bp0 | grep -q ',UP[,>]'; }; gw=$(ip route show default | awk '{ print $3; exit }'); sudo ip link add bp0 type dummy
 t 'sudo ip link set IFACE up' 'IFACE=bp0' 'up'
-t 'sudo ip addr add IP/24 dev IFACE' 'IP=10.99.0.1 IFACE=bp0' 'ip a show bp0 | grep -q 10.99.0.1/24'
-sudo sysctl -qw net.ipv6.conf.bp0.disable_ipv6=0; sudo ip -6 addr add fd00::1/64 dev bp0
+t 'sudo ip addr add IP/PREFIX dev IFACE' 'IP=10.99.0.1 PREFIX=24 IFACE=bp0' 'ip a show bp0 | grep -q 10.99.0.1/24'
 t 'ip -br a' '' 'has "^lo +UNKNOWN +127.0.0.1" "^bp0 .*10.99.0.1/24"'
 t 'ip a show dev IFACE' 'IFACE=bp0' 'has 10.99.0.1/24 && no 127.0.0.1'
-t 'ip -br link' '' 'has "^lo +UNKNOWN" "^bp0 "'
-t 'ip -4 a' '' 'has "inet 10.99.0.1" && no inet6'
-t 'ip -6 a' '' 'has "inet6 fd00::1" && no "inet "'
-t 'ip -s link show IFACE' 'IFACE=lo' 'has "RX:" "TX:"'
-t 'ip -c a' '' 'cat -v <<< "$out" | grep -q "\^\["'
-t 'ip -j a' '' 'python3 -c "import json, sys; json.load(sys.stdin)" <<< "$out"'
 t 'ip route' '' 'has "^default via" "10.99.0.0/24 dev bp0"'
-t 'ip route show default' '' 'has "^default via $gw" && no bp0'
-t 'sudo ip route add NETWORK/24 via GATEWAY' 'NETWORK=10.98.0.0 GATEWAY=10.99.0.2' 'ip route | grep -q "10.98.0.0/24 via 10.99.0.2"'
-t 'ip route get IP' 'IP=10.98.0.5' 'has "via 10.99.0.2 dev bp0"'
-t 'sudo ip route del NETWORK/24' 'NETWORK=10.98.0.0' '! ip route | grep -q 10.98.0.0'
-t 'ip -6 route' '' 'has "fd00::/64 dev bp0"'
+sudo ip route add 10.98.0.0/24 via 10.99.0.2; t 'ip route get IP' 'IP=10.98.0.5' 'has "via 10.99.0.2 dev bp0"'; sudo ip route del 10.98.0.0/24
 sudo ip neigh replace 10.99.0.9 lladdr 02:00:00:00:00:09 dev bp0 nud stale
 t 'ip neigh' '' 'has "10.99.0.9 dev bp0 lladdr 02:00:00:00:00:09"'
-t 'sudo ip neigh flush dev IFACE' 'IFACE=bp0' '! ip neigh show dev bp0 | grep -q 10.99.0.9'
-t 'sudo ip link set IFACE mtu 1400' 'IFACE=bp0' 'ip link show bp0 | grep -q "mtu 1400"'
-sudo ip link add bpbr0 type bridge; t 'ip link show type bridge' '' 'has bpbr0 && no " bp0:"'
-t 'sudo ip link del NAME' 'NAME=bpbr0' '! ip link show bpbr0 2> /dev/null'
-t 'ip maddr' '' 'has "224.0.0.1"'
-t 'sudo ip addr del IP/24 dev IFACE' 'IP=10.99.0.1 IFACE=bp0' '! ip a show bp0 | grep -q 10.99.0.1'
-sudo ip addr add 10.99.1.1/24 dev bp0; t 'sudo ip addr flush dev IFACE' 'IFACE=bp0' '! ip a show bp0 | grep -q "inet "'
+t 'sudo ip addr del IP/PREFIX dev IFACE' 'IP=10.99.0.1 PREFIX=24 IFACE=bp0' '! ip a show bp0 | grep -q 10.99.0.1'
 t 'sudo ip link set IFACE down' 'IFACE=bp0' '! up'
-(sleep 1; sudo ip link set bp0 up) & live 'ip monitor' '' 'has bp0'
-sudo ip netns add bpns; t 'ip netns list' '' 'has ^bpns'
-t 'sudo ip netns exec NAME ip a' 'NAME=bpns' 'has "lo:" && no bp0'
 t 'sudo ip route replace default via GATEWAY' "GATEWAY=$gw" 'ip route show default | grep -q "via $gw" && curl -sI https://github.com > /dev/null'
-sudo ip netns del bpns; sudo ip link del bp0
+sudo ip link del bp0
 
 dir docker; docker pull -q nginx:alpine > /dev/null
 t 'docker run -d --name NAME -p HOST_PORT:CONTAINER_PORT IMAGE' 'NAME=bpweb HOST_PORT=8300 CONTAINER_PORT=80 IMAGE=nginx:alpine' 'curl -s --retry 5 --retry-all-errors localhost:8300 | grep -q nginx'
@@ -345,72 +235,251 @@ dir apt; export DEBIAN_FRONTEND=noninteractive; P=PACKAGE=hello; hold() { sudo a
 T=300 t 'sudo apt update' '' 'has "Reading package lists"'
 t 'apt search KEYWORD' 'KEYWORD=hello' 'has ^hello/'
 t 'apt show PACKAGE' "$P" 'has "^Package: hello"'
-t 'apt policy PACKAGE' "$P" 'has "Candidate:"'
-t 'apt-cache madison PACKAGE' "$P" 'has "hello \|"'
-t 'apt depends PACKAGE' "$P" 'has "Depends: libc6"'
-t 'apt rdepends PACKAGE' "$P" 'has "^hello" "Reverse Depends"'
-T=60 t 'apt changelog PACKAGE' "$P" 'has "^hello \("'
 IN='y\n' T=120 t 'sudo apt install PACKAGE' "$P" 'command -v hello > /dev/null'
-t 'dpkg -L PACKAGE' "$P" 'has ^/usr/bin/hello$'
-t 'dpkg -S FILE' 'FILE=/usr/bin/hello' 'has "^hello: /usr/bin/hello$"'
 t 'apt list --installed' '' 'has ^hello/'
-t 'apt list --installed | grep KEYWORD' 'KEYWORD=hello' 'has ^hello/'
-t 'apt-mark showmanual' '' 'has ^hello$'
-t 'sudo apt-mark hold PACKAGE' "$P" 'apt-mark showhold | grep -qx hello'; sudo apt-mark unhold hello > /dev/null
-T=120 t 'sudo apt install --reinstall PACKAGE' "$P" 'has "1 reinstalled|Reinstalling: 1"'
-T=120 t 'sudo apt install --only-upgrade PACKAGE' "$P" 'has "hello is already the newest version"'
-v=$(apt-cache policy hello | awk '/Candidate/ { print $2 }'); T=120 t 'sudo apt install PACKAGE=VERSION' "$P VERSION=$v" 'has "hello is already the newest version"'
 IN='y\n' T=120 t 'sudo apt remove PACKAGE' "$P" '! command -v hello'
-T=120 t 'sudo apt install -y PACKAGE' "$P" 'command -v hello > /dev/null'
-IN='y\n' T=120 t 'sudo apt purge PACKAGE' "$P" '! dpkg -s hello > /dev/null 2>&1'
-T=120 t 'sudo apt install --no-install-recommends PACKAGE' "$P" 'command -v hello > /dev/null'
-sudo apt-get remove -qy hello > /dev/null; apt-get download -q hello > /dev/null 2>&1; mv hello_*.deb hello.deb
-T=120 t 'sudo apt install ./FILE.deb' 'FILE=hello' 'command -v hello > /dev/null'
+sudo apt-get install -qy hello > /dev/null; IN='y\n' T=120 t 'sudo apt purge PACKAGE' "$P" '! dpkg -s hello > /dev/null 2>&1'
 IN='y\n' T=300 t 'sudo apt autoremove' '' 'has "upgraded|Upgrading"'
 t 'apt list --upgradable' '' 'has ^Listing'
-hold hold
-T=120 t 'sudo apt upgrade' '' 'has "0 upgraded|Upgrading: 0"'
-T=120 t 'sudo apt full-upgrade' '' 'has "0 upgraded|Upgrading: 0"'
-T=300 t 'sudo apt update && sudo apt upgrade -y' '' 'has "Reading package lists" "0 upgraded|Upgrading: 0"'
-hold unhold
-T=120 t 'sudo apt --fix-broken install' '' 'has "upgraded|Upgrading"'
-t 'sudo apt clean' '' '! ls /var/cache/apt/archives/*.deb 2> /dev/null'
+hold hold; T=120 t 'sudo apt upgrade' '' 'has "0 upgraded|Upgrading: 0"'; hold unhold
 
-dir ufw; added() { sudo ufw show added | grep -qF -- "$1"; };
-printf '[Nginx Full]\ntitle=Nginx\ndescription=HTTP and HTTPS\nports=80,443/tcp\n' | sudo tee /etc/ufw/applications.d/bp-nginx > /dev/null
+dir ufw; added() { sudo ufw show added | grep -qF -- "$1"; }
 t 'sudo ufw allow 22/tcp' '' 'added "ufw allow 22/tcp"'
-t 'sudo ufw allow ssh' '' 'has "Rule(s)? (added|updated)|Skipping"'
-t 'sudo ufw app list' '' 'has OpenSSH "Nginx Full"'
-t 'sudo ufw app info PROFILE' 'PROFILE=OpenSSH' 'has 22/tcp'
-t "sudo ufw allow 'Nginx Full'" '' 'added "Nginx Full"'
-t 'sudo ufw allow 80,443/tcp' '' 'added "ufw allow 80,443/tcp"'
-t 'sudo ufw allow 6000:6007/tcp' '' 'added "ufw allow 6000:6007/tcp"'
-t 'sudo ufw allow from IP/24' 'IP=10.97.0.0' 'added "ufw allow from 10.97.0.0/24"'
 t 'sudo ufw allow from IP to any port PORT proto tcp' 'IP=10.97.0.5 PORT=8080' 'added "allow from 10.97.0.5 to any port 8080 proto tcp"'
-t 'sudo ufw deny PORT' 'PORT=8081' 'added "ufw deny 8081"'
-t 'sudo ufw reject PORT' 'PORT=8082' 'added "ufw reject 8082"'
-sudo ufw allow 8083 > /dev/null; t 'sudo ufw delete allow PORT' 'PORT=8083' '! added "allow 8083"'
-t 'sudo ufw allow in on IFACE to any port PORT' 'IFACE=lo PORT=8084' 'added "allow in on lo to any port 8084"'
 t 'sudo ufw limit 22/tcp' '' 'added "ufw limit 22/tcp"'
 t 'sudo ufw prepend deny from IP' 'IP=10.97.0.9' 'added "ufw deny from 10.97.0.9"'
-t 'sudo ufw insert 1 deny from IP' 'IP=10.97.0.10' 'added "ufw deny from 10.97.0.10"'
-t 'sudo ufw --dry-run allow PORT' 'PORT=8085' 'has 8085 && ! added 8085'
-t 'sudo ufw show added' '' 'has "ufw limit 22/tcp" "ufw deny 8081"'
-t 'sudo ufw default deny outgoing' '' "has \"outgoing policy changed to 'deny'\""
-t 'sudo ufw default allow outgoing' '' "has \"outgoing policy changed to 'allow'\""
 t 'sudo ufw default deny incoming' '' "has \"incoming policy changed to 'deny'\""
-t 'sudo ufw logging on' '' 'has "Logging enabled"'
 IN='y\n' t 'sudo ufw enable' '' 'sudo ufw status | grep -q "Status: active"'
 t 'sudo ufw status verbose' '' 'has "Status: active" "deny \(incoming\), allow \(outgoing\)"'
-t 'sudo ufw status numbered' '' 'has "^\[ 1\] .*10.97.0.10"'
-IN='y\n' t 'sudo ufw delete NUMBER' 'NUMBER=1' '! sudo ufw status | grep -q 10.97.0.10'
-t 'sudo ufw show listening' '' 'has "tcp"'
-t 'sudo ufw reload' '' 'has "Firewall reloaded"'
-t 'sudo ufw disable' '' 'has "stopped and disabled"'
-IN='y\n' t 'sudo ufw reset' '' '! added 22/tcp'
+t 'sudo ufw status numbered' '' 'has "^\[ 1\] .*10.97.0.9"'
+IN='y\n' t 'sudo ufw delete NUMBER' 'NUMBER=1' '! sudo ufw status | grep -q 10.97.0.9'
+t 'sudo ufw disable' '' 'has "stopped and disabled"'; sudo ufw --force reset > /dev/null
 
-for tool in find ss systemctl journalctl tar ssh curl df du chmod git grep ps htop iperf3 ip docker apt ufw; do
-  missed=$(awk -F'\t' -v t=$tool 'NF == 3 && $1 == t { print $2 }' "$HERE/../data/commands.tsv" | grep -vxFf <(printf %s "$TESTED"))
-  [ -z "$missed" ] || { FAILED=1; echo "::error::never tested: $missed"; }
-done
+dir tail; seq 1 200 > n; seq 1000 > big; printf 'a\nb\n' > f1; printf 'c\nd\n' > f2; echo old > lg; : > lg2
+grow() { (sleep 1; eval "$1") > /dev/null 2>&1 & }
+t 'tail -n 100 FILE' 'FILE=n' '[ "$(wc -l <<< "$out")" = 100 ] && has ^101$'
+t 'tail -n +2 FILE' 'FILE=n' '[ "$(head -1 <<< "$out")" = 2 ] && [ "$(wc -l <<< "$out")" = 199 ]'
+t 'tail -c 1K FILE' 'FILE=big' '[ ${#out} = 1023 ]'
+t 'tail -q -n 5 FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'no "==>" && [ "$(wc -l <<< "$out")" = 4 ]'
+grow 'echo new >> lg'; live 'tail -f FILE' 'FILE=lg' 'has ^old$ ^new$'
+grow 'mv lg lg.1; echo rotated > lg'; live 'tail -F FILE' 'FILE=lg' 'has ^rotated$'
+grow 'echo 201 >> n'; live 'tail -n 20 -f FILE' 'FILE=n' '[ "$(head -1 <<< "$out")" = 181 ] && has ^201$'
+grow 'printf "ok\nerror x\n" >> lg2'; live "tail -f FILE | grep --line-buffered 'PATTERN'" 'FILE=lg2 PATTERN=error' '[ "$out" = "error x" ]'
+live 'tail -f FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "==> f1 <==" "==> f2 <=="'
+k=$(bash -c 'sleep 2 > /dev/null 2>&1 & echo $!'); s=$SECONDS; t 'tail -f --pid=PID FILE' "PID=$k FILE=f1" 'has ^b$ && [ $((SECONDS - s)) -lt 10 ]'
+
+dir kill; cp "$(command -v bash)" bpnap; mkfifo fifo; nap() { $1 "$PWD/bpnap" -c 'read -t 300 <> "$0"' "$PWD/fifo" $2 > /dev/null 2>&1 & echo $!; }; gone() { sleep 0.5; ! ps -o stat= -p "$1" | grep -qv '^Z'; }
+k=$(nap); t 'kill PID' "PID=$k" "gone $k"
+k=$(nap); t 'kill -9 PID' "PID=$k" "gone $k"
+k=$(nap); t 'kill -HUP PID' "PID=$k" "gone $k"
+k=$(nap); t 'kill -STOP PID' "PID=$k" '[ "$(ps -o stat= -p $k | cut -c1)" = T ]'; kill -9 $k
+k=$(nap); t 'kill -0 PID && echo alive' "PID=$k" '[ "$out" = alive ]'; kill $k
+k=$(nap "sudo"); t 'sudo kill PID' "PID=$k" "gone $k"
+k=$(nap "" bpkillme); t "pkill -f 'PATTERN'" 'PATTERN=bpkillme' "gone $k"
+k=$(nap); t 'killall NAME' 'NAME=bpnap' "gone $k"
+k=$(sudo -u bp bash -c 'sleep 300 > /dev/null 2>&1 & echo $!'); t 'sudo pkill -u USER' 'USER=bp' "gone $k"
+t 'kill -l' '' 'has SIGKILL SIGHUP'
+
+dir chown; sudo groupadd bpg; touch a b c e; mkdir -p d/s; touch d/s/x; ln -s e l
+t 'sudo chown USER FILE' 'USER=bp FILE=a' '[ "$(stat -c %U a)" = bp ]'
+t 'sudo chown USER:GROUP FILE' 'USER=bp GROUP=bpg FILE=a' '[ "$(stat -c %U:%G a)" = bp:bpg ]'
+t 'stat -c '"'%U:%G'"' FILE' 'FILE=a' '[ "$out" = bp:bpg ]'
+t 'sudo chown -R USER:GROUP DIR' 'USER=bp GROUP=bpg DIR=d' '[ "$(stat -c %U:%G d/s/x)" = bp:bpg ]'
+t 'sudo chown -R "$(id -un):$(id -gn)" DIR' 'DIR=d' '[ "$(stat -c %U:%G d/s/x)" = "$(id -un):$(id -gn)" ]'
+t 'sudo chown -R www-data:www-data DIR' 'DIR=d' '[ "$(stat -c %U:%G d/s/x)" = www-data:www-data ]'
+t 'sudo chown -c -R USER DIR' 'USER=root DIR=d' 'has "changed ownership of .d/s/x." && [ "$(stat -c %U d/s/x)" = root ]'
+t 'sudo chgrp GROUP FILE' 'GROUP=bpg FILE=b' '[ "$(stat -c %G b)" = bpg ]'
+t 'sudo chown --reference=FILE1 FILE2' 'FILE1=a FILE2=c' '[ "$(stat -c %U:%G c)" = bp:bpg ]'
+t 'sudo chown -h USER LINK' 'USER=bp LINK=l' '[ "$(stat -c %U l)" = bp ] && [ "$(stat -c %U e)" = "$(id -un)" ]'
+
+dir rsync; mkdir -p src/sub mv c1; echo f > src/sub/f; echo l > src/a.log; echo m > mv/a; echo aaa > c1/f; H='USER=bp HOST=localhost'
+t 'rsync -av SRC/ DEST/' 'SRC=src DEST=dst' '[ -f dst/sub/f ] && [ -f dst/a.log ]'
+touch dst/extra dst/extra2; t 'rsync -avn --delete SRC/ DEST/' 'SRC=src DEST=dst' 'has "deleting extra" && [ -e dst/extra ]'
+t 'rsync -av --delete SRC/ DEST/' 'SRC=src DEST=dst' '[ ! -e dst/extra ] && [ -f dst/sub/f ]'
+t 'rsync -avP SRC/ DEST/' 'SRC=src DEST=p' 'has to-chk && [ -f p/sub/f ]'
+t "rsync -av --exclude='PATTERN' SRC/ DEST/" 'PATTERN=*.log SRC=src DEST=x' '[ -f x/sub/f ] && [ ! -e x/a.log ]'
+t 'rsync -av --remove-source-files SRC/ DEST/' 'SRC=mv DEST=mvd' '[ -f mvd/a ] && [ ! -e mv/a ]'
+rsync -a c1/ c2/; echo bbb > c2/f; touch -r c1/f c2/f; t 'rsync -a --checksum SRC/ DEST/' 'SRC=c1 DEST=c2' '[ "$(cat c2/f)" = aaa ]'
+t 'rsync -avz SRC/ USER@HOST:DEST/' "$H SRC=src DEST=up" 'sudo test -f /home/bp/up/sub/f'
+t 'rsync -avz USER@HOST:SRC/ DEST/' "$H SRC=up DEST=down" '[ -f down/sub/f ]'
+t "rsync -av -e 'ssh -p PORT' SRC/ USER@HOST:DEST/" "$H PORT=2222 SRC=src DEST=up2" 'sudo test -f /home/bp/up2/sub/f'
+
+dir free
+t 'free -h' '' 'has "^ +total" "^Mem: "'
+t 'free -m' '' 'has "^Mem: +[0-9]+ +[0-9]+"'
+t 'free -h -t' '' 'has "^Total: "'
+t 'free -w -h' '' 'has "buffers +cache"'
+live 'free -h -s 2' '' '[ "$(grep -c ^Mem: <<< "$out")" -ge 2 ]'
+t 'free -h -c 3 -s 1' '' '[ "$(grep -c ^Mem: <<< "$out")" = 3 ]'
+t "free -m | awk '/^Mem/ { print \$7 }'" '' '[ "$out" -gt 0 ]'
+t 'swapon --show' '' '[ -z "$out" ] || has "^NAME +TYPE"'
+t "grep -E 'MemAvailable|SwapFree' /proc/meminfo" '' 'has "^MemAvailable: +[0-9]+ kB" "^SwapFree:"'
+t 'sync && echo 3 | sudo tee /proc/sys/vm/drop_caches' '' '[ "$out" = 3 ]'
+
+dir lsof; python3 -m http.server 8124 > /dev/null 2>&1 & hp=$!; echo x > held; sleep 300 < held & hold=$!
+python3 -c 'import socket, time; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.1", 8125)); time.sleep(300)' &
+sleep 1; python3 -c 'import socket, time; s = socket.create_connection(("127.0.0.1", 8124)); time.sleep(300)' & sleep 1
+t 'sudo lsof -i :PORT' 'PORT=8124' 'has "^python3 +$hp .*\(LISTEN\)"'
+t 'sudo lsof -t -i :PORT' 'PORT=8124' 'grep -qx "$hp" <<< "$out"'
+t 'sudo lsof -i -P -n' '' 'has ":8124 \(LISTEN\)" "127.0.0.1:8125"'
+t 'lsof FILE' 'FILE=held' 'has "^sleep +$hold "'
+t 'sudo lsof +D DIR' 'DIR=.' 'has "^sleep +$hold .*held"'
+t 'sudo lsof -p PID' "PID=$hold" 'has "held$"'
+t 'sudo lsof -u USER' "USER=$(whoami)" 'has "^sleep +$hold "'
+t 'sudo lsof -c NAME' 'NAME=python3' 'has "\(LISTEN\)"'
+t 'sudo lsof -i @HOST' 'HOST=127.0.0.1' 'has "8124.*\(ESTABLISHED\)"'
+t 'sudo lsof -i udp' '' 'has ":8125"'
+kill $hp $hold; pkill -f 'socket.create_connection|SOCK_DGRAM'
+
+dir lsblk; truncate -s 20M disk.img; mkfs.ext4 -qF disk.img; lp=$(sudo losetup -f --show disk.img); sudo udevadm settle; n=${lp#/dev/}
+t 'lsblk' '' 'has "^NAME " "^$n +7:[0-9]+ .*20M"'
+t 'lsblk -f' '' 'has "^$n +ext4"'
+t 'lsblk -o name,size,type,fstype,mountpoint' '' 'has "^NAME +SIZE +TYPE +FSTYPE +MOUNTPOINT" "^$n +20M loop +ext4"'
+t 'lsblk -d' '' 'no "├─|└─" && has "^$n "'
+t 'lsblk -p' '' 'has "^$lp "'
+t 'lsblk -e 7' '' 'no "^loop"'
+t 'lsblk DEVICE' "DEVICE=$lp" '[ "$(wc -l <<< "$out")" = 2 ] && has "^$n "'
+t 'lsblk -J' '' 'python3 -c "import json, sys; json.loads(sys.argv[1])" "$out" && has "\"$n\""'
+t 'lsblk -m' '' 'has "^NAME +SIZE +OWNER +GROUP +MODE"'
+t 'lsblk -S' '' '[ -z "$out" ] || has "^NAME +HCTL"'
+sudo losetup -d "$lp"
+
+dir dig; D=DOMAIN=github.com
+t 'dig DOMAIN' "$D" 'has "status: NOERROR" "ANSWER SECTION"'
+t 'dig +short DOMAIN' "$D" 'has "^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$"'
+t 'dig @1.1.1.1 DOMAIN' "$D" 'has "SERVER: 1.1.1.1#53" "status: NOERROR"'
+t 'dig -x IP +short' 'IP=1.1.1.1' '[ "$out" = one.one.one.one. ]'
+t 'dig DOMAIN mx +short' "$D" 'has "^[0-9]+ [a-z0-9.-]+\.$"'
+t 'dig DOMAIN txt +short' "$D" 'has v=spf1'
+t 'dig DOMAIN ns +short' "$D" 'has "\.$" && [ "$(wc -l <<< "$out")" -ge 2 ]'
+t 'dig DOMAIN aaaa +short' 'DOMAIN=google.com' 'has "^[0-9a-f:]+:[0-9a-f:]+$"'
+t 'dig +noall +answer DOMAIN' "$D" 'has "^github.com\.[[:space:]]+[0-9]+[[:space:]]+IN[[:space:]]+A" && no SECTION'
+T=60 t 'dig +trace DOMAIN' "$D" 'has "Received .* from" "^github.com\."'
+
+dir crontab; crontab -r 2> /dev/null; printf '#!/bin/sh\nsleep 1; sed -i s/true/date/ "$1"\n' > ed; chmod +x ed; export VISUAL=$PWD/ed EDITOR=$PWD/ed
+echo 'Defaults env_keep += "VISUAL EDITOR"' | sudo tee /etc/sudoers.d/bp-editor > /dev/null
+t "(crontab -l; echo '*/5 * * * * COMMAND') | crontab -" 'COMMAND=true' 'crontab -l | grep -qxF "*/5 * * * * true"'
+t 'crontab -l' '' 'has "^\*/5 \* \* \* \* true$"'
+t 'crontab -l > FILE' 'FILE=bak' 'grep -q true bak'
+t 'crontab -r' '' '! crontab -l 2> /dev/null'
+t 'crontab FILE' 'FILE=bak' 'crontab -l | grep -q true'
+t 'crontab -e' '' 'crontab -l | grep -qxF "*/5 * * * * date"'
+echo '0 0 * * * true' | sudo crontab -u bp -
+t 'sudo crontab -l -u USER' 'USER=bp' '[ "$out" = "0 0 * * * true" ]'
+t 'sudo crontab -e -u USER' 'USER=bp' '[ "$(sudo crontab -l -u bp)" = "0 0 * * * date" ]'
+t 'ls /etc/cron.d /etc/cron.daily' '' 'has "^/etc/cron.d:" "^/etc/cron.daily:"'
+t 'sudo journalctl -u cron --since today' '' 'has "cron|No entries"'
+crontab -r; sudo crontab -r -u bp; sudo rm /etc/sudoers.d/bp-editor; unset VISUAL EDITOR
+
+dir ln; echo a > a; echo b > b; mkdir d1 d2 sub sub2; touch sub/x; ln -s d1 ld; ln -s missing broken
+t 'ln -s TARGET LINK' 'TARGET=a LINK=l1' '[ "$(readlink l1)" = a ]'
+t 'ln -sf TARGET LINK' 'TARGET=b LINK=l1' '[ "$(readlink l1)" = b ]'
+t 'ln -sfn TARGET LINK' 'TARGET=d2 LINK=ld' '[ "$(readlink ld)" = d2 ] && [ ! -e d1/d2 ]'
+t 'ln -sr TARGET LINK' 'TARGET=sub/x LINK=sub2/y' '[ "$(readlink sub2/y)" = ../sub/x ]'
+t 'ln TARGET LINK' 'TARGET=a LINK=h' '[ a -ef h ] && [ "$(stat -c %h a)" = 2 ]'
+t 'readlink -f LINK' 'LINK=l1' '[ "$out" = "$PWD/b" ]'
+t 'ls -l LINK' 'LINK=l1' 'has "l1 -> b$"'
+t 'find DIR -xtype l' 'DIR=.' '[ "$out" = ./broken ]'
+t 'unlink LINK' 'LINK=broken' '[ ! -L broken ]'
+sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled; sudo touch /etc/nginx/sites-available/bp
+t 'sudo ln -s /etc/nginx/sites-available/NAME /etc/nginx/sites-enabled/' 'NAME=bp' '[ "$(readlink /etc/nginx/sites-enabled/bp)" = /etc/nginx/sites-available/bp ]'
+sudo rm /etc/nginx/sites-enabled/bp /etc/nginx/sites-available/bp
+
+dir taskset; sleep 300 & k=$!; c=$(nproc)
+t 'taskset -c 0 COMMAND' 'COMMAND=nproc' '[ "$out" = 1 ]'
+t 'taskset -c 0-3 COMMAND' 'COMMAND=nproc' '[ "$out" = $((c < 4 ? c : 4)) ]'
+t 'taskset 0x3 COMMAND' 'COMMAND=nproc' '[ "$out" = $((c < 2 ? c : 2)) ]'
+t 'taskset -cp PID' "PID=$k" 'has "pid $k.s current affinity list: 0"'
+t 'taskset -p PID' "PID=$k" 'has "current affinity mask: [0-9a-f]+$"'
+t 'sudo taskset -cp 2,3 PID' "PID=$k" 'has "new affinity list: 2,3"'
+t 'sudo taskset -acp 0-1 PID' "PID=$k" 'has "new affinity list: 0,1|new affinity list: 0-1"'
+t 'grep Cpus_allowed_list /proc/PID/status' "PID=$k" 'has "^Cpus_allowed_list:[[:space:]]+0-1$"'
+t 'ps -o pid,psr,comm -p PID' "PID=$k" 'has "^ *$k +[0-9]+ sleep$"'
+t 'lscpu -e' '' 'has "^ *CPU .*CORE" "^ +0 "'; kill $k
+
+dir tee; printf '#!/bin/sh\necho hi\necho oops >&2\n' > hi; chmod +x hi; C=COMMAND=./hi
+t 'COMMAND | tee FILE' "$C FILE=o1" 'has ^hi$ && [ "$(cat o1)" = hi ]'
+t 'COMMAND | tee -a FILE' "$C FILE=o1" '[ "$(tr "\n" " " < o1)" = "hi hi " ]'
+t 'COMMAND 2>&1 | tee FILE' "$C FILE=o2" 'grep -q oops o2 && grep -q hi o2'
+t 'COMMAND | tee FILE1 FILE2' "$C FILE1=o3 FILE2=o4" '[ "$(cat o3)" = hi ] && [ "$(cat o4)" = hi ]'
+t "echo 'TEXT' | sudo tee FILE" 'TEXT=hello FILE=/etc/bp-tee' '[ "$out" = hello ] && [ "$(stat -c %U /etc/bp-tee)" = root ]'
+t "echo 'TEXT' | sudo tee -a FILE" 'TEXT=again FILE=/etc/bp-tee' '[ "$(sudo tail -1 /etc/bp-tee)" = again ]'
+t "echo 'TEXT' | sudo tee FILE > /dev/null" 'TEXT=quiet FILE=/etc/bp-tee' '[ -z "$out" ] && [ "$(sudo cat /etc/bp-tee)" = quiet ]'; sudo rm /etc/bp-tee
+t "COMMAND | tee FILE | grep 'PATTERN'" "$C FILE=o5 PATTERN=nomatch" 'no ^hi$ && [ "$(cat o5)" = hi ]'
+t 'COMMAND | tee "FILE-$(date +%F).log"' "$C FILE=run" '[ "$(cat run-$(date +%F).log)" = hi ]'
+t 'COMMAND | tee /dev/stderr | wc -l' "$C" 'has ^hi$ ^1$'
+
+dir tmux; printf '#!/bin/sh\ntouch %s/sent\n' "$PWD" > mk; chmod +x mk; on() { tmux has-session -t "$1" 2> /dev/null; }
+t "tmux new -d -s NAME 'COMMAND'" 'NAME=bpa COMMAND=bash' 'on bpa'
+t 'tmux ls' '' 'has "^bpa: 1 windows"'
+t "tmux send-keys -t NAME 'COMMAND' Enter" "NAME=bpa COMMAND=$PWD/mk" 'sleep 1; [ -e sent ]'
+t 'tmux capture-pane -p -t NAME' 'NAME=bpa' 'has "/mk$"'
+t 'tmux split-window -h -t NAME' 'NAME=bpa' '[ "$(tmux list-panes -t bpa | wc -l)" = 2 ]'
+tmux set -g default-command 'sleep 300' # script sends Ctrl+D when its input ends: a shell would exit
+PTY=1 T=3 t 'tmux new -s NAME' 'NAME=bpc' 'on bpc'
+PTY=1 T=3 t 'tmux new -A -s NAME' 'NAME=bpc' 'on bpc && no "duplicate session"'
+PTY=1 T=3 t 'tmux attach -t NAME' 'NAME=bpc' 'no "can.t find|no sessions|not a terminal"'
+t 'tmux kill-session -t NAME' 'NAME=bpa' '! on bpa && on bpc'
+t 'tmux kill-server' '' '! tmux ls 2> /dev/null'
+
+dir vim; seq 10 > n; echo hello > h; echo left > l; echo right > r; printf '#!/bin/sh\necho piped\n' > p; chmod +x p
+v() { IN=$1 PTY=1 T=10 t "${@:2}"; }
+v 'ihello\033:wq\n' 'vim FILE' 'FILE=new' '[ "$(cat new)" = hello ]'
+v 'dd:wq\n' 'vim +NUMBER FILE' 'NUMBER=3 FILE=n' '! grep -qx 3 n && [ "$(wc -l < n)" = 9 ]'
+v 'dd:wq\n' 'vim +/PATTERN FILE' 'PATTERN=7 FILE=n' '! grep -qx 7 n && [ "$(wc -l < n)" = 8 ]'
+v 'dd:w\n:q!\n' 'vim -R FILE' 'FILE=h' 'has readonly && [ "$(cat h)" = hello ]'
+v ':qa\n' 'vim -O FILE1 FILE2' 'FILE1=l FILE2=r' 'has left right'
+v ':qa\n' 'vim -p FILE1 FILE2' 'FILE1=l FILE2=r' 'has left " r "'
+v '' "vim -c '%s/OLD/NEW/ge | wq' FILE" 'OLD=hello NEW=bye FILE=h' '[ "$(cat h)" = bye ]'
+v ':q!\n' 'COMMAND | vim -' 'COMMAND=./p' 'has piped'
+v ':q\n' 'vim --clean FILE' 'FILE=l' 'has left'
+tmux new -d -s bpv "vim $PWD/rf"; sleep 1; tmux send-keys -t bpv 'irecovered' Escape; sleep 6; tmux kill-session -t bpv; sleep 1
+v '\n:wq\n' 'vim -r FILE' 'FILE=rf' '[ "$(cat rf)" = recovered ]'; rm -f .rf.sw?
+
+dir vimdiff; printf 'a\nb\nc\n' > f1; printf 'a\nB\nc\n' > f2; printf 'a\nb\nC\n' > f3; printf 'a  b\n' > w1; printf 'a b\n' > w2
+printf '#!/bin/sh\necho one\n' > c1; printf '#!/bin/sh\necho two\n' > c2; chmod +x c1 c2
+d() { IN=${IN:-':qa!\n'} PTY=1 T=10 t "$@"; }
+d 'vimdiff FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f1" "\"f2" "\[7m[|]"'
+d 'vimdiff FILE1 FILE2 FILE3' 'FILE1=f1 FILE2=f2 FILE3=f3' 'has "\"f3" "\[7m[|]"'
+d 'vimdiff -o FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f2" && no "\[7m[|]"'
+d "vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2" 'FILE1=w1 FILE2=w2' 'has w1 w2 && no "E[0-9]+:"'
+pane() { fill "$1" "$2"; tmux new -d -s bpd -x 200 -y 40 "bash -c $(printf %q "$cmd")"; sleep 2; out=$(tmux capture-pane -p -t bpd); tmux kill-session -t bpd; verify "$1" "$3"; }
+pane 'vimdiff <(COMMAND1) <(COMMAND2)' "COMMAND1=$PWD/c1 COMMAND2=$PWD/c2" 'has "one +[|│] *two"'
+echo local > x.txt; sudo -u bp sh -c 'echo remote > ~/x.txt'
+# netrw in Ubuntu's vim 9.1 rejects host names longer than 2 characters (a broken {,62} in its pattern): use an IP
+IN='\n:qa!\n' d 'vimdiff FILE scp://USER@HOST/FILE' 'FILE=x.txt USER=bp HOST=127.0.0.1' "has \"scp -q 'bp@127.0.0.1:x.txt'\" '1L, 7B'"
+git init -q g; cd g; echo 1 > f; git add f; git commit -qm 1; echo 2 > f
+t 'git config --global diff.tool vimdiff' '' '[ "$(git config --global diff.tool)" = vimdiff ]'
+d 'git difftool -y' '' 'has "^ *1 .*2|1 +.*2"'
+t 'git config --global merge.tool vimdiff' '' '[ "$(git config --global merge.tool)" = vimdiff ]'
+git commit -qam 2; git switch -qc other HEAD~1; echo 3 > f; git commit -qam 3; git merge -q main > /dev/null 2>&1
+IN='\n:qa!\nn\n' d 'git mergetool' '' 'has "Merging:" "f"'; git merge --abort; cd ..
+
+dir cron; printf '#!/bin/sh\ntouch /tmp/bp-cron-ran\n' > job; chmod +x job; c() { [ "$(cat "/etc/cron.d/$1")" = "$2" ]; }
+t 'sudo systemctl status cron' '' 'has "active \(running\)"'
+t 'cat /etc/crontab' '' 'has "run-parts.*/etc/cron.daily"'
+t "echo '0 3 * * * root COMMAND' | sudo tee /etc/cron.d/NAME" 'COMMAND=true NAME=bp1' 'c bp1 "0 3 * * * root true"'
+t "echo '@reboot root COMMAND' | sudo tee /etc/cron.d/NAME" 'COMMAND=true NAME=bp2' 'c bp2 "@reboot root true"'
+t "echo '*/5 * * * * root COMMAND >> /var/log/NAME.log 2>&1' | sudo tee /etc/cron.d/NAME" 'COMMAND=true NAME=bp3' 'c bp3 "*/5 * * * * root true >> /var/log/bp3.log 2>&1"'
+t 'sudo install -m 755 FILE /etc/cron.daily/NAME' 'FILE=job NAME=bpjob' '[ "$(stat -c %a:%U /etc/cron.daily/bpjob)" = 755:root ]'
+t 'run-parts --test /etc/cron.daily' '' 'has "^/etc/cron.daily/bpjob$"'
+T=300 t 'sudo run-parts -v /etc/cron.daily' '' '[ -e /tmp/bp-cron-ran ]'
+live 'sudo journalctl -u cron -f' '' 'has cron'
+t 'sudo systemctl list-timers' '' 'has "timers listed"'
+sudo rm -f /etc/cron.d/bp1 /etc/cron.d/bp2 /etc/cron.d/bp3 /etc/cron.daily/bpjob /tmp/bp-cron-ran
+
+dir sysctl
+t 'grep -i huge /proc/meminfo' '' 'has "^HugePages_Total:" "^Hugepagesize:"'
+t 'sysctl vm.nr_hugepages' '' 'has "^vm.nr_hugepages = [0-9]+$"'
+t 'sudo sysctl -w vm.nr_hugepages=NUMBER' 'NUMBER=4' '[ "$out" = "vm.nr_hugepages = 4" ]'
+t "echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system" 'NUMBER=2' 'has "90-hugepages.conf" && [ "$(sysctl -n vm.nr_hugepages)" -le 2 ]'; sudo rm /etc/sysctl.d/90-hugepages.conf
+t 'echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages' 'NUMBER=0' '[ "$out" = 0 ]'
+t 'grep -H . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages' '' 'has "node0/.*:[0-9]+$"'
+t 'sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge' '' 'findmnt -t hugetlbfs /mnt/huge > /dev/null'; sudo umount /mnt/huge
+t 'cat /sys/kernel/mm/transparent_hugepage/enabled' '' 'has "\[(always|madvise|never)\]"'
+t 'echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled' '' '[ "$out" = madvise ] && grep -q "\[madvise\]" /sys/kernel/mm/transparent_hugepage/enabled'
+t 'sysctl -a | grep huge' '' 'has "^vm.nr_hugepages = "'; sudo sysctl -qw vm.nr_hugepages=0
+
+missed=$(awk -F'\t' 'NF == 3 && $1 !~ /^(awk|sed|top|pgrep|ifconfig|ping)$/ { print $2 }' "$HERE/../data/commands.tsv" | grep -vxFf <(printf %s "$TESTED"))
+[ -z "$missed" ] || { FAILED=1; echo "::error::never tested: $missed"; }
 [ $FAILED = 0 ] && echo 'ALL OK: commands'; exit $FAILED
