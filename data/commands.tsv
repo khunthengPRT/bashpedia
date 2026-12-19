@@ -433,7 +433,7 @@ vimdiff	vimdiff FILE1 FILE2 FILE3	Compare three files
 vimdiff	vimdiff -o FILE1 FILE2	Compare two files one above the other
 vimdiff	vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2	Compare, ignoring whitespace changes
 vimdiff	vimdiff <(COMMAND1) <(COMMAND2)	Compare the output of two commands
-vimdiff	vimdiff FILE scp://USER@HOST/FILE	Compare a local file with the same file on a server
+vimdiff	vimdiff FILE scp://USER@HOST/FILE	Compare a local file with the same file on a server (some vim 9.1 builds only accept an IP as HOST)
 vimdiff	git config --global diff.tool vimdiff	Make vimdiff git's diff viewer
 vimdiff	git difftool -y	Review unstaged changes in vimdiff, file by file
 vimdiff	git config --global merge.tool vimdiff	Make vimdiff git's merge conflict tool

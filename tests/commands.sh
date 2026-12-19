@@ -1,5 +1,6 @@
 # Runs data-file commands for real. ONLY on a throwaway machine such as a GitHub runner: it uses sudo and changes the system.
 [ "$CI" = true ] || { echo 'Refusing to run outside CI'; exit 1; }
+export SHELL=/bin/bash # script -c runs commands with $SHELL; process substitution needs bash
 DATA=$(cut -f2 "$PWD/data/commands.tsv"); HERE=$PWD/tests; W=$(mktemp -d); TESTED=; FAILED=0
 
 # t COMMAND 'PLACEHOLDER=value ...' CHECK: run a command exactly as in the data file, then CHECK ($out is its output)
@@ -444,7 +445,8 @@ d 'vimdiff -o FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f2" && no "\[7m[|]"'
 d "vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2" 'FILE1=w1 FILE2=w2' 'has w1 w2 && no "E[0-9]+:"'
 d 'vimdiff <(COMMAND1) <(COMMAND2)' "COMMAND1=./c1 COMMAND2=./c2" 'has one two'
 echo local > x.txt; sudo -u bp sh -c 'echo remote > ~/x.txt'
-d 'vimdiff FILE scp://USER@HOST/FILE' 'FILE=x.txt USER=bp HOST=localhost' 'has local remote'
+# netrw in Ubuntu's vim 9.1 rejects host names longer than 2 characters (a broken {,62} in its pattern): use an IP
+IN='\n:qa!\n' d 'vimdiff FILE scp://USER@HOST/FILE' 'FILE=x.txt USER=bp HOST=127.0.0.1' "has \"scp -q 'bp@127.0.0.1:x.txt'\" '1L, 7B'"
 git init -q g; cd g; echo 1 > f; git add f; git commit -qm 1; echo 2 > f
 t 'git config --global diff.tool vimdiff' '' '[ "$(git config --global diff.tool)" = vimdiff ]'
 d 'git difftool -y' '' 'has "^ *1 .*2|1 +.*2"'
