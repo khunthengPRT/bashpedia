@@ -413,7 +413,7 @@ tmux	tmux attach -t NAME	Reattach to a session, e.g. after SSH reconnects
 tmux	tmux new -d -s NAME 'COMMAND'	Run a long command in a background session
 tmux	tmux send-keys -t NAME 'COMMAND' Enter	Type a command into a session from outside
 tmux	tmux capture-pane -p -t NAME	Print what a session's screen shows
-tmux	tmux rename-session -t OLD NEW	Rename a session
+tmux	tmux split-window -h -t NAME	Split the screen side by side (inside tmux: Ctrl+B %, or Ctrl+B " for top and bottom)
 tmux	tmux kill-session -t NAME	End a session and everything in it
 tmux	tmux kill-server	End all sessions
 vim	vim [OPTION]... [FILE]...  (i to type, Esc then :wq save and quit, :q! quit without saving)
@@ -423,7 +423,7 @@ vim	vim +/PATTERN FILE	Open a file at the first match of a pattern
 vim	vim -R FILE	Open a file read-only
 vim	vim -O FILE1 FILE2	Open two files side by side
 vim	vim -p FILE1 FILE2	Open files in tabs (gt switches)
-vim	vim -c '%s/OLD/NEW/g | wq' FILE	Replace text in a file from the command line
+vim	vim -c '%s/OLD/NEW/ge | wq' FILE	Replace text in a file from the command line
 vim	COMMAND | vim -	Read a command's output into vim
 vim	vim --clean FILE	Open without your vimrc and plugins
 vim	vim -r FILE	Recover unsaved changes after a crash
@@ -435,7 +435,7 @@ vimdiff	vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2	Compare, ignoring whitespac
 vimdiff	vimdiff <(COMMAND1) <(COMMAND2)	Compare the output of two commands
 vimdiff	vimdiff FILE scp://USER@HOST/FILE	Compare a local file with the same file on a server
 vimdiff	git config --global diff.tool vimdiff	Make vimdiff git's diff viewer
-vimdiff	git difftool -y	Review uncommitted changes in vimdiff, file by file
+vimdiff	git difftool -y	Review unstaged changes in vimdiff, file by file
 vimdiff	git config --global merge.tool vimdiff	Make vimdiff git's merge conflict tool
 vimdiff	git mergetool	Resolve merge conflicts in vimdiff
 cron	cron  (system jobs: /etc/crontab and /etc/cron.d need a user column; your own jobs: crontab -e)
@@ -452,11 +452,11 @@ cron	sudo systemctl list-timers	List systemd timers, the other way jobs are sche
 sysctl	sysctl [-w] NAME[=VALUE]  (huge pages: vm.nr_hugepages, /sys/kernel/mm/transparent_hugepage)
 sysctl	grep -i huge /proc/meminfo	Show huge pages: total, free and page size
 sysctl	sysctl vm.nr_hugepages	Show how many huge pages are reserved
-sysctl	sudo sysctl -w vm.nr_hugepages=NUMBER	Reserve huge pages now (2 MB each on x86)
-sysctl	echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system	Reserve huge pages at every boot
+sysctl	sudo sysctl -w vm.nr_hugepages=NUMBER	Reserve huge pages now (NUMBER x 2 MB is taken from normal RAM)
+sysctl	echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system	Reserve huge pages at every boot (too many starves the system of memory)
 sysctl	echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages	Reserve 1 GB huge pages (if the CPU supports them)
-sysctl	cat /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages	Show huge pages per NUMA node
+sysctl	grep . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages	Show huge pages per NUMA node
 sysctl	sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge	Mount hugetlbfs so programs can map huge pages from files
 sysctl	cat /sys/kernel/mm/transparent_hugepage/enabled	Show the transparent huge pages mode (the one in [brackets])
-sysctl	echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled	Use transparent huge pages only where apps ask (often advised for databases)
-sysctl	sysctl -a | grep huge	List every huge page setting
+sysctl	echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled	Use transparent huge pages (THP) only where apps ask; never turns them off (databases often advise it)
+sysctl	sysctl -a | grep huge	List the huge page sysctls (transparent huge pages are under /sys)

@@ -397,8 +397,8 @@ t 'ps -o pid,psr,comm -p PID' "PID=$k" 'has "^ *$k +[01] sleep$"'
 t 'lscpu -e' '' 'has "^ *CPU .*CORE" "^ +0 "'; kill $k
 
 dir tee; printf '#!/bin/sh\necho hi\necho oops >&2\n' > hi; chmod +x hi; C=COMMAND=./hi
-t 'COMMAND | tee FILE' "$C FILE=o1" '[ "$out" = "oops${IFS:2:1}hi" ] || has ^hi$ && [ "$(cat o1)" = hi ]'
-t 'COMMAND | tee -a FILE' "$C FILE=o1" '[ "$(cat o1 | tr "\n" " ")" = "hi hi " ]'
+t 'COMMAND | tee FILE' "$C FILE=o1" 'has ^hi$ && [ "$(cat o1)" = hi ]'
+t 'COMMAND | tee -a FILE' "$C FILE=o1" '[ "$(tr "\n" " " < o1)" = "hi hi " ]'
 t 'COMMAND 2>&1 | tee FILE' "$C FILE=o2" 'grep -q oops o2 && grep -q hi o2'
 t 'COMMAND | tee FILE1 FILE2' "$C FILE1=o3 FILE2=o4" '[ "$(cat o3)" = hi ] && [ "$(cat o4)" = hi ]'
 t "echo 'TEXT' | sudo tee FILE" 'TEXT=hello FILE=/etc/bp-tee' '[ "$out" = hello ] && [ "$(stat -c %U /etc/bp-tee)" = root ]'
@@ -413,12 +413,12 @@ t "tmux new -d -s NAME 'COMMAND'" 'NAME=bpa COMMAND=bash' 'on bpa'
 t 'tmux ls' '' 'has "^bpa: 1 windows"'
 t "tmux send-keys -t NAME 'COMMAND' Enter" "NAME=bpa COMMAND=$PWD/mk" 'sleep 1; [ -e sent ]'
 t 'tmux capture-pane -p -t NAME' 'NAME=bpa' 'has "/mk$"'
-t 'tmux rename-session -t OLD NEW' 'OLD=bpa NEW=bpb' 'on bpb && ! on bpa'
+t 'tmux split-window -h -t NAME' 'NAME=bpa' '[ "$(tmux list-panes -t bpa | wc -l)" = 2 ]'
 tmux set -g default-command 'sleep 300' # script sends Ctrl+D when its input ends: a shell would exit
 PTY=1 T=3 t 'tmux new -s NAME' 'NAME=bpc' 'on bpc'
 PTY=1 T=3 t 'tmux new -A -s NAME' 'NAME=bpc' 'on bpc && no "duplicate session"'
 PTY=1 T=3 t 'tmux attach -t NAME' 'NAME=bpc' 'no "can.t find|no sessions|not a terminal"'
-t 'tmux kill-session -t NAME' 'NAME=bpb' '! on bpb && on bpc'
+t 'tmux kill-session -t NAME' 'NAME=bpa' '! on bpa && on bpc'
 t 'tmux kill-server' '' '! tmux ls 2> /dev/null'
 
 dir vim; seq 10 > n; echo hello > h; echo left > l; echo right > r; printf '#!/bin/sh\necho piped\n' > p; chmod +x p
@@ -429,7 +429,7 @@ v 'dd:wq\n' 'vim +/PATTERN FILE' 'PATTERN=7 FILE=n' '! grep -qx 7 n && [ "$(wc -
 v 'dd:w\n:q!\n' 'vim -R FILE' 'FILE=h' 'has readonly && [ "$(cat h)" = hello ]'
 v ':qa\n' 'vim -O FILE1 FILE2' 'FILE1=l FILE2=r' 'has left right'
 v ':qa\n' 'vim -p FILE1 FILE2' 'FILE1=l FILE2=r' 'has left " r "'
-v '' "vim -c '%s/OLD/NEW/g | wq' FILE" 'OLD=hello NEW=bye FILE=h' '[ "$(cat h)" = bye ]'
+v '' "vim -c '%s/OLD/NEW/ge | wq' FILE" 'OLD=hello NEW=bye FILE=h' '[ "$(cat h)" = bye ]'
 v ':q!\n' 'COMMAND | vim -' 'COMMAND=./p' 'has piped'
 v ':q\n' 'vim --clean FILE' 'FILE=l' 'has left'
 tmux new -d -s bpv "vim $PWD/rf"; sleep 1; tmux send-keys -t bpv 'irecovered' Escape; sleep 6; tmux kill-session -t bpv; sleep 1
@@ -469,17 +469,14 @@ dir sysctl
 t 'grep -i huge /proc/meminfo' '' 'has "^HugePages_Total:" "^Hugepagesize:"'
 t 'sysctl vm.nr_hugepages' '' 'has "^vm.nr_hugepages = [0-9]+$"'
 t 'sudo sysctl -w vm.nr_hugepages=NUMBER' 'NUMBER=4' '[ "$out" = "vm.nr_hugepages = 4" ]'
-t "echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system" 'NUMBER=2' 'has "90-hugepages.conf" && [ "$(sysctl -n vm.nr_hugepages)" -le 2 ]'
-sudo rm /etc/sysctl.d/90-hugepages.conf
+t "echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system" 'NUMBER=2' 'has "90-hugepages.conf" && [ "$(sysctl -n vm.nr_hugepages)" -le 2 ]'; sudo rm /etc/sysctl.d/90-hugepages.conf
 t 'echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages' 'NUMBER=0' '[ "$out" = 0 ]'
-t 'cat /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages' '' 'has "^[0-9]+$"'
+t 'grep . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages' '' 'has "node0/.*:[0-9]+$"'
 t 'sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge' '' 'findmnt -t hugetlbfs /mnt/huge > /dev/null'; sudo umount /mnt/huge
 t 'cat /sys/kernel/mm/transparent_hugepage/enabled' '' 'has "\[(always|madvise|never)\]"'
 t 'echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled' '' '[ "$out" = madvise ] && grep -q "\[madvise\]" /sys/kernel/mm/transparent_hugepage/enabled'
 t 'sysctl -a | grep huge' '' 'has "^vm.nr_hugepages = "'; sudo sysctl -qw vm.nr_hugepages=0
 
-for tool in find ss systemctl journalctl tar ssh curl df du chmod git grep ps htop iperf3 ip docker apt ufw tail kill chown rsync free lsof lsblk dig crontab ln taskset tee tmux vim vimdiff cron sysctl; do
-  missed=$(awk -F'\t' -v t=$tool 'NF == 3 && $1 == t { print $2 }' "$HERE/../data/commands.tsv" | grep -vxFf <(printf %s "$TESTED"))
-  [ -z "$missed" ] || { FAILED=1; echo "::error::never tested: $missed"; }
-done
+missed=$(awk -F'\t' 'NF == 3 && $1 !~ /^(awk|sed|top|pgrep|ifconfig|ping)$/ { print $2 }' "$HERE/../data/commands.tsv" | grep -vxFf <(printf %s "$TESTED"))
+[ -z "$missed" ] || { FAILED=1; echo "::error::never tested: $missed"; }
 [ $FAILED = 0 ] && echo 'ALL OK: commands'; exit $FAILED
