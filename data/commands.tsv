@@ -455,7 +455,7 @@ sysctl	sysctl vm.nr_hugepages	Show how many huge pages are reserved
 sysctl	sudo sysctl -w vm.nr_hugepages=NUMBER	Reserve huge pages now (NUMBER x 2 MB is taken from normal RAM)
 sysctl	echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system	Reserve huge pages at every boot (too many starves the system of memory)
 sysctl	echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages	Reserve 1 GB huge pages (if the CPU supports them)
-sysctl	grep . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages	Show huge pages per NUMA node
+sysctl	grep -H . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages	Show huge pages per NUMA node
 sysctl	sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge	Mount hugetlbfs so programs can map huge pages from files
 sysctl	cat /sys/kernel/mm/transparent_hugepage/enabled	Show the transparent huge pages mode (the one in [brackets])
 sysctl	echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled	Use transparent huge pages (THP) only where apps ask; never turns them off (databases often advise it)

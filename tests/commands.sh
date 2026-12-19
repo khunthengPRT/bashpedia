@@ -443,7 +443,8 @@ d 'vimdiff FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f1" "\"f2" "\[7m[|]"'
 d 'vimdiff FILE1 FILE2 FILE3' 'FILE1=f1 FILE2=f2 FILE3=f3' 'has "\"f3" "\[7m[|]"'
 d 'vimdiff -o FILE1 FILE2' 'FILE1=f1 FILE2=f2' 'has "\"f2" && no "\[7m[|]"'
 d "vimdiff -c 'set diffopt+=iwhite' FILE1 FILE2" 'FILE1=w1 FILE2=w2' 'has w1 w2 && no "E[0-9]+:"'
-d 'vimdiff <(COMMAND1) <(COMMAND2)' "COMMAND1=./c1 COMMAND2=./c2" 'has one two'
+pane() { fill "$1" "$2"; tmux new -d -s bpd -x 200 -y 40 "bash -c $(printf %q "$cmd")"; sleep 2; out=$(tmux capture-pane -p -t bpd); tmux kill-session -t bpd; verify "$1" "$3"; }
+pane 'vimdiff <(COMMAND1) <(COMMAND2)' "COMMAND1=$PWD/c1 COMMAND2=$PWD/c2" 'has "one +[|│] *two"'
 echo local > x.txt; sudo -u bp sh -c 'echo remote > ~/x.txt'
 # netrw in Ubuntu's vim 9.1 rejects host names longer than 2 characters (a broken {,62} in its pattern): use an IP
 IN='\n:qa!\n' d 'vimdiff FILE scp://USER@HOST/FILE' 'FILE=x.txt USER=bp HOST=127.0.0.1' "has \"scp -q 'bp@127.0.0.1:x.txt'\" '1L, 7B'"
@@ -473,7 +474,7 @@ t 'sysctl vm.nr_hugepages' '' 'has "^vm.nr_hugepages = [0-9]+$"'
 t 'sudo sysctl -w vm.nr_hugepages=NUMBER' 'NUMBER=4' '[ "$out" = "vm.nr_hugepages = 4" ]'
 t "echo 'vm.nr_hugepages = NUMBER' | sudo tee /etc/sysctl.d/90-hugepages.conf && sudo sysctl --system" 'NUMBER=2' 'has "90-hugepages.conf" && [ "$(sysctl -n vm.nr_hugepages)" -le 2 ]'; sudo rm /etc/sysctl.d/90-hugepages.conf
 t 'echo NUMBER | sudo tee /sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages' 'NUMBER=0' '[ "$out" = 0 ]'
-t 'grep . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages' '' 'has "node0/.*:[0-9]+$"'
+t 'grep -H . /sys/devices/system/node/node*/hugepages/hugepages-2048kB/nr_hugepages' '' 'has "node0/.*:[0-9]+$"'
 t 'sudo mkdir -p /mnt/huge && sudo mount -t hugetlbfs none /mnt/huge' '' 'findmnt -t hugetlbfs /mnt/huge > /dev/null'; sudo umount /mnt/huge
 t 'cat /sys/kernel/mm/transparent_hugepage/enabled' '' 'has "\[(always|madvise|never)\]"'
 t 'echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled' '' '[ "$out" = madvise ] && grep -q "\[madvise\]" /sys/kernel/mm/transparent_hugepage/enabled'
